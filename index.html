@@ -53,6 +53,9 @@ td .s.neg{color:#e5705c}
 td .t{display:block;font-size:.8rem;color:var(--mut)}
 tfoot td{background:var(--wood2);font-family:"Pirata One",serif;font-size:1.7rem;color:var(--gold);height:56px}
 .bd{display:block;font-size:1.5rem;line-height:1}
+.nx{color:#b583ff}
+.bds{display:flex;justify-content:center;align-items:center;gap:4px;font-size:1.4rem;line-height:1;min-height:1.4rem}
+.gap{font-size:.75rem;color:var(--mut);font-family:"Alegreya Sans",sans-serif}
 /* modale */
 dialog{background:var(--parch);color:var(--ink);border:0;border-radius:12px;padding:18px;width:min(520px,94vw)}
 dialog::backdrop{background:#000a}
@@ -60,6 +63,8 @@ dialog h2{margin:0 0 10px}
 dialog table{height:auto;min-width:0;table-layout:auto}
 dialog th,dialog td{border:0;padding:5px;color:var(--ink);background:none}
 dialog input{background:#fff8e6;border-color:#c9b68a;color:var(--ink);text-align:center;padding:.4em}
+dialog table tr:hover{background:none!important}
+dialog tr{cursor:default}
 dialog td.pv{font-weight:700;width:64px}
 /* podium */
 #pod{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#3a2a18,var(--ink));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:9;padding:16px;overflow:auto}
@@ -132,7 +137,7 @@ function home(){
  game=null;
  const cur=localStorage.getItem("sk_cur");
  $("#app").innerHTML=`<div class="wrap">
- <div class="hd"><img class="sk" src="${SKULL}" alt="Skull King"><h1>Skull King Natixis</h1></div><p class="sub">Les scores de l'équipage, tour après tour.${live?"":" <b>(Mode test : Firebase non configuré, données locales.)</b>"}</p>
+ <div class="hd"><img class="sk" src="${SKULL}" alt="Skull King"><h1>Skull King <span class="nx">Natixis</span></h1></div><p class="sub">Les scores de l'équipage, tour après tour.${live?"":" <b>(Mode test : Firebase non configuré, données locales.)</b>"}</p>
  ${errMsg?`<div class="sec" style="border:1px solid var(--blood)">⚠️ Erreur : ${esc(errMsg)}<br><small>Vérifiez la config Firebase, que Firestore est créé et que les règles autorisent lecture/écriture.</small></div>`:""}
  ${cur?`<div class="sec"><button data-a="resume">Reprendre la partie en cours</button></div>`:""}
  <div class="sec"><h2>Nouveau profil</h2><div class="row">
@@ -146,9 +151,15 @@ function home(){
 function board(){
  const P=game.players,c=calc(),t=c.done?c.cum[c.done-1].t:null;
  let mx=null,mn=null;if(t){const v=P.map(p=>t[p.id]);mx=Math.max(...v);mn=Math.min(...v);if(mx===mn)mx=mn=null}
+ const CLOSE=50; /* écart max (en points) avec le premier pour être « dans la course » */
+ const best=t?Math.max(...P.map(p=>t[p.id])):0,top3=t?new Set(P.slice().sort((a,b)=>t[b.id]-t[a.id]).slice(0,3).map(p=>p.id)):new Set();
+ const bd=p=>{if(!t)return"";let h="";const v=t[p.id];
+  if(v===mx)h+='<span title="En tête">👑</span>';
+  else if(mx!==null&&top3.has(p.id)&&best-v<=CLOSE)h+=`<span title="Dans la course">🎯</span><span class="gap">-${best-v}</span>`;
+  if(v===mn)h+='<span title="Dernier">🫏</span>';return h};
  const next=game.rounds.findIndex((r,i)=>!c.cum[i].ok);
- $("#app").innerHTML=`<div id="game"><div class="bar"><div class="row" style="flex-wrap:nowrap"><img class="sk sm" src="${SKULL}" alt=""><h2>Skull King Natixis</h2></div><div class="row"><button class="ghost" data-a="home">Accueil</button></div></div>
- <div class="tw"><table><thead><tr><th class="rn"></th>${P.map(p=>`<th>${t&&t[p.id]===mx?'<span class="bd" title="En tête">👑</span>':""}${t&&t[p.id]===mn?'<span class="bd" title="Dernier">🫏</span>':""}${esc(p.name)}</th>`).join("")}</tr></thead>
+ $("#app").innerHTML=`<div id="game"><div class="bar"><div class="row" style="flex-wrap:nowrap"><img class="sk sm" src="${SKULL}" alt=""><h2>Skull King <span class="nx">Natixis</span></h2></div><div class="row"><button class="ghost" data-a="home">Accueil</button></div></div>
+ <div class="tw"><table><thead><tr><th class="rn"></th>${P.map(p=>`<th><span class="bds">${bd(p)}</span>${esc(p.name)}</th>`).join("")}</tr></thead>
  <tbody>${game.rounds.map((r,i)=>`<tr class="${i===next?"nxt":""}" data-a="edit" data-v="${i}"><th class="rn">${i+1}</th>${P.map((p,k)=>{const s=c.cum[i].s[k],ok=c.cum[i].ok,cu=c.cum[i].t[p.id];return`<td>${s===null?"":(ok?`<span class="s ${cu<0?"neg":""}">${cu}</span><span class="t">${s>0?"+":""}${s} ce tour</span>`:`<span class="t">${s>0?"+":""}${s}</span>`)}</td>`}).join("")}</tr>`).join("")}</tbody>
  <tfoot><tr><td>Σ</td>${P.map(p=>`<td>${c.done?c.cum[c.done-1].t[p.id]:0}</td>`).join("")}</tr></tfoot></table></div></div>`;
 }
