@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skull King Natixis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#15100b;--wood:#241a11;--wood2:#33251a;--parch:#ecdcb8;--gold:#d9953a;--blood:#a8321f;--sea:#3d8a82;--mut:#a69377}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--parch);font:17px/1.4 "Alegreya Sans",system-ui,sans-serif}
+h1,h2,.pirate{font-family:"Pirata One",Georgia,serif;font-weight:400;letter-spacing:.02em}
+button,input{font:inherit;color:inherit}
+button{background:var(--gold);color:var(--ink);border:0;border-radius:6px;padding:.6em 1.1em;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:var(--parch);border:1px solid var(--mut)}
+button.red{background:var(--blood);color:var(--parch)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--sea);outline-offset:2px}
+input{background:var(--wood);border:1px solid var(--wood2);border-radius:6px;padding:.55em .7em;width:100%}
+#app{min-height:100%}
+.wrap{max-width:720px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:2.8rem;margin:.2em 0 0;color:var(--gold);line-height:1}
+.sub{color:var(--mut);margin:0 0 20px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>input{flex:1;min-width:140px}
+.sec{background:var(--wood);border-radius:10px;padding:14px;margin:14px 0}
+.sec h2{margin:0 0 10px;font-size:1.5rem}
+.pf{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--wood2);cursor:pointer}
+.pf:last-child{border:0}
+.pf .n{flex:1}.pf small{color:var(--mut);display:block}
+.pf .box{width:22px;height:22px;border:2px solid var(--mut);border-radius:5px;display:grid;place-items:center}
+.pf.on .box{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.x{background:none;color:var(--mut);padding:.2em .5em}
+/* plateau */
+#game{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--ink)}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--wood)}
+.bar h2{margin:0;font-size:1.5rem;color:var(--gold)}
+.tw{flex:1;overflow:auto;padding:0 6px 6px}
+table{border-collapse:collapse;width:100%;height:100%;table-layout:fixed;min-width:480px}
+th,td{border:1px solid var(--wood2);text-align:center;padding:2px}
+thead th{background:var(--wood2);height:64px;font-size:1.1rem;position:sticky;top:0}
+th.rn{width:54px;font-family:"Pirata One",serif;font-size:1.4rem;color:var(--gold)}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--wood)}
+tbody tr.nxt{outline:2px solid var(--gold);outline-offset:-2px}
+td .s{font-size:1.5rem;font-weight:700}
+td .s.neg{color:#e5705c}
+td .t{display:block;font-size:.8rem;color:var(--mut)}
+tfoot td{background:var(--wood2);font-family:"Pirata One",serif;font-size:1.7rem;color:var(--gold);height:56px}
+.bd{display:block;font-size:1.5rem;line-height:1}
+/* modale */
+dialog{background:var(--parch);color:var(--ink);border:0;border-radius:12px;padding:18px;width:min(520px,94vw)}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 10px}
+dialog table{height:auto;min-width:0;table-layout:auto}
+dialog th,dialog td{border:0;padding:5px;color:var(--ink);background:none}
+dialog input{background:#fff8e6;border-color:#c9b68a;color:var(--ink);text-align:center;padding:.4em}
+dialog td.pv{font-weight:700;width:64px}
+/* podium */
+#pod{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#3a2a18,var(--ink));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:9;padding:16px;overflow:auto}
+#pod h1{font-size:3rem}
+.pd{display:flex;align-items:flex-end;gap:10px;height:280px}
+.col{width:min(28vw,150px);text-align:center;display:flex;flex-direction:column;justify-content:flex-end}
+.col .nm{font-size:1.2rem;font-weight:700;overflow-wrap:anywhere}
+.col .pt{color:var(--gold);margin-bottom:6px}
+.col .blk{border-radius:8px 8px 0 0;display:grid;place-items:start center;padding-top:8px;font-family:"Pirata One",serif;font-size:2.4rem;color:var(--ink);height:0;animation:up 1.2s cubic-bezier(.2,.8,.2,1) forwards}
+.c1 .blk{background:var(--gold);--h:200px;animation-delay:1.6s}
+.c2 .blk{background:#c8c0b0;--h:140px;animation-delay:.9s}
+.c3 .blk{background:#a8693a;--h:100px;animation-delay:.2s}
+.col .who{opacity:0;animation:fade .6s forwards}
+.c1 .who{animation-delay:2.6s}.c2 .who{animation-delay:1.9s}.c3 .who{animation-delay:1.2s}
+.crown{font-size:2.6rem;display:block}
+@keyframes up{to{height:var(--h)}}
+@keyframes fade{to{opacity:1}}
+.rk{width:min(420px,100%);background:var(--wood);border-radius:10px;padding:10px 14px}
+.rk div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid var(--wood2)}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getFirestore,collection,doc,setDoc,getDocs,addDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* 1) Collez ici la config de votre projet Firebase (Paramètres du projet > Vos applications > Web) */
+const CFG={apiKey:"AIzaSyA6iSf7Fvrb4Zg8tBzm_JWpZldQnlObKis",authDomain:"skull-5e290.firebaseapp.com",projectId:"skull-5e290",storageBucket:"skull-5e290.firebasestorage.app",messagingSenderId:"739054516207",appId:"1:739054516207:web:a4fd3fa08eaf98877a681a"};
+const live=true;
+const db=live?getFirestore(initializeApp(CFG)):null;
+
+/* Stockage : Firestore si configuré, sinon localStorage (mode test) */
+const store={
+ async list(c){if(live)return(await getDocs(collection(db,c))).docs.map(d=>d.data());return JSON.parse(localStorage.getItem("sk_"+c)||"[]")},
+ async save(c,o){if(live)return setDoc(doc(db,c,o.id),o);const l=await this.list(c),i=l.findIndex(x=>x.id===o.id);i<0?l.push(o):l[i]=o;localStorage.setItem("sk_"+c,JSON.stringify(l))},
+ async del(c,id){if(live)return deleteDoc(doc(db,c,id));localStorage.setItem("sk_"+c,JSON.stringify((await this.list(c)).filter(x=>x.id!==id)))}
+};
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let profiles=[],sel=new Set(),game=null,editing=0;
+
+/* Score Skull King : pari 0 = ±10×manche ; sinon +20/pli parié + bonus si réussi, -10 par pli d'écart si raté */
+function sc(r,e){
+ if(!e||e.b===""||e.b==null||e.t===""||e.t==null)return null;
+ const b=+e.b,t=+e.t,x=+e.x||0;
+ if(b===0)return t===0?10*r:-10*r;
+ return b===t?20*b+x:-10*Math.abs(b-t);
+}
+function calc(){
+ const P=game.players,tot={};P.forEach(p=>tot[p.id]=0);
+ let done=0;const cum=game.rounds.map((rd,i)=>{
+  const s=P.map(p=>sc(i+1,rd[p.id])),ok=s.every(v=>v!==null);
+  if(ok){done=i+1;P.forEach((p,k)=>tot[p.id]+=s[k])}
+  return{s,ok,t:{...tot}};
+ });
+ return{done,cum,tot:{...tot}};
+}
+
+let errMsg="";
+function showErr(e){console.error(e);errMsg=(e&&e.message)||String(e);if(!game)home()}
+window.addEventListener("error",e=>showErr(e.error||e.message));
+window.addEventListener("unhandledrejection",e=>showErr(e.reason));
+async function init(){home();try{profiles=await store.list("profiles")}catch(e){showErr(e)}home()}
+
+function home(){
+ game=null;
+ const cur=localStorage.getItem("sk_cur");
+ $("#app").innerHTML=`<div class="wrap">
+ <h1>Skull King Natixis</h1><p class="sub">Les scores de l'équipage, tour après tour.${live?"":" <b>(Mode test : Firebase non configuré, données locales.)</b>"}</p>
+ ${errMsg?`<div class="sec" style="border:1px solid var(--blood)">⚠️ Erreur : ${esc(errMsg)}<br><small>Vérifiez la config Firebase, que Firestore est créé et que les règles autorisent lecture/écriture.</small></div>`:""}
+ ${cur?`<div class="sec"><button data-a="resume">Reprendre la partie en cours</button></div>`:""}
+ <div class="sec"><h2>Nouveau profil</h2><div class="row">
+  <input id="pn" placeholder="Nom" autocomplete="off"><input id="pm" type="email" placeholder="Email"><button data-a="add">Ajouter</button></div></div>
+ <div class="sec"><h2>Joueurs de la partie (${sel.size})</h2>
+  ${profiles.length?profiles.map(p=>`<div class="pf ${sel.has(p.id)?"on":""}" data-a="tog" data-v="${p.id}"><span class="box">${sel.has(p.id)?"✓":""}</span><span class="n">${esc(p.name)}<small>${esc(p.email)}</small></span><button class="x" data-a="del" data-v="${p.id}" aria-label="Supprimer">✕</button></div>`).join(""):"<p class='sub'>Ajoutez au moins 2 profils pour commencer.</p>"}
+ </div>
+ <div class="row"><button data-a="start" ${sel.size<2?"disabled":""}>Démarrer la partie</button><button class="ghost" data-a="rank">ALL TIMES RANKING</button></div></div>`;
+}
+
+function board(){
+ const P=game.players,c=calc(),t=c.done?c.cum[c.done-1].t:null;
+ let mx=null,mn=null;if(t){const v=P.map(p=>t[p.id]);mx=Math.max(...v);mn=Math.min(...v);if(mx===mn)mx=mn=null}
+ const next=game.rounds.findIndex((r,i)=>!c.cum[i].ok);
+ $("#app").innerHTML=`<div id="game"><div class="bar"><h2>Skull King Natixis</h2><div class="row"><button class="ghost" data-a="home">Accueil</button></div></div>
+ <div class="tw"><table><thead><tr><th class="rn"></th>${P.map(p=>`<th>${t&&t[p.id]===mx?'<span class="bd" title="En tête">👑</span>':""}${t&&t[p.id]===mn?'<span class="bd" title="Dernier">🫏</span>':""}${esc(p.name)}</th>`).join("")}</tr></thead>
+ <tbody>${game.rounds.map((r,i)=>`<tr class="${i===next?"nxt":""}" data-a="edit" data-v="${i}"><th class="rn">${i+1}</th>${P.map((p,k)=>{const s=c.cum[i].s[k];return`<td>${s===null?"":`<span class="s ${s<0?"neg":""}">${s>0?"+":""}${s}</span>`+(c.cum[i].ok?`<span class="t">${c.cum[i].t[p.id]}</span>`:"")}</td>`}).join("")}</tr>`).join("")}</tbody>
+ <tfoot><tr><td>Σ</td>${P.map(p=>`<td>${c.done?c.cum[c.done-1].t[p.id]:0}</td>`).join("")}</tr></tfoot></table></div></div>`;
+}
+
+function editRound(i){
+ editing=i;const P=game.players,r=game.rounds[i];
+ $("#dlg").innerHTML=`<h2>Tour ${i+1} · ${i+1} carte${i?"s":""} par joueur</h2><table><tr><th></th><th>Pari</th><th>Plis</th><th>Bonus</th><th></th></tr>
+ ${P.map(p=>{const e=r[p.id]||{};return`<tr><td style="text-align:left;font-weight:700">${esc(p.name)}</td>
+ <td><input type="number" min="0" max="${i+1}" data-p="${p.id}" data-f="b" value="${e.b??""}"></td>
+ <td><input type="number" min="0" max="${i+1}" data-p="${p.id}" data-f="t" value="${e.t??""}"></td>
+ <td><input type="number" step="10" data-p="${p.id}" data-f="x" value="${e.x??""}"></td><td class="pv" id="pv_${p.id}"></td></tr>`}).join("")}</table>
+ <p style="margin:6px 0;font-size:.9rem">Bonus (14, 20, 30, 40… cartes spéciales) compté seulement si le pari est réussi.</p>
+ <div class="row" style="justify-content:flex-end"><button class="ghost" style="color:var(--ink);border-color:var(--ink)" data-a="close">Annuler</button><button data-a="save">Valider le tour</button></div>`;
+ $("#dlg").showModal();preview();
+}
+function readInputs(){
+ const o={};$("#dlg").querySelectorAll("input").forEach(el=>{(o[el.dataset.p]??={})[el.dataset.f]=el.value});return o;
+}
+function preview(){const o=readInputs();for(const p of game.players){const s=sc(editing+1,o[p.id]);$("#pv_"+p.id).textContent=s===null?"":(s>0?"+":"")+s}}
+document.addEventListener("input",e=>{if(e.target.closest("#dlg")&&game)preview()});
+
+async function saveRound(){
+ game.rounds[editing]=readInputs();$("#dlg").close();
+ const c=calc();
+ await store.save("games",game);board();
+ if(c.done===10&&!game.finished)await finish(c);
+}
+
+async function finish(c){
+ const ranked=game.players.map(p=>({name:p.name,email:p.email,score:c.tot[p.id]})).sort((a,b)=>b.score-a.score);
+ game.finished=true;game.final=ranked;game.date=new Date().toISOString();
+ await store.save("games",game);localStorage.removeItem("sk_cur");
+ podium(ranked);
+ const all=await allTime();
+ const html=`<h2>Skull King Natixis · résultats</h2><ol>${ranked.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts</li>`).join("")}</ol><h3>ALL TIMES RANKING</h3><ol>${all.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts (${new Date(r.date).toLocaleDateString("fr-FR")})</li>`).join("")}</ol>`;
+ const to=ranked.map(r=>r.email).filter(Boolean);
+ try{if(live)await addDoc(collection(db,"mail"),{to,message:{subject:"Skull King Natixis : résultats de la partie",html}});else console.log("Mail simulé (mode test)",to,html)}
+ catch(e){console.error(e)}
+}
+
+async function allTime(){
+ const g=(await store.list("games")).filter(x=>x.finished&&x.final);
+ return g.flatMap(x=>x.final.map(f=>({name:f.name,score:f.score,date:x.date}))).sort((a,b)=>b.score-a.score).slice(0,10);
+}
+
+function podium(r){
+ const slot=(i,cls,lbl)=>r[i]?`<div class="col ${cls}"><div class="who">${i===0?'<span class="crown">👑</span>':""}<div class="nm">${esc(r[i].name)}</div><div class="pt">${r[i].score} pts</div></div><div class="blk">${lbl}</div></div>`:"";
+ const d=document.createElement("div");d.id="pod";
+ d.innerHTML=`<h1>Podium</h1><div class="pd">${slot(1,"c2",2)}${slot(0,"c1",1)}${slot(2,"c3",3)}</div>
+ <div class="rk">${r.map((x,i)=>`<div><span>${i+1}. ${esc(x.name)}</span><b>${x.score}</b></div>`).join("")}</div>
+ <p class="sub" style="margin:0">Résultats et ALL TIMES RANKING envoyés par mail.</p><button data-a="home">Terminer</button>`;
+ document.body.appendChild(d);
+}
+
+const act={
+ async add(){const n=$("#pn").value.trim(),m=$("#pm").value.trim();if(!n||!m)return alert("Nom et email requis.");
+  const p={id:uid(),name:n,email:m};profiles.push(p);await store.save("profiles",p);home()},
+ tog(id){sel.has(id)?sel.delete(id):sel.add(id);home()},
+ async del(id){if(!confirm("Supprimer ce profil ?"))return;profiles=profiles.filter(p=>p.id!==id);sel.delete(id);await store.del("profiles",id);home()},
+ async start(){game={id:uid(),players:profiles.filter(p=>sel.has(p.id)).map(p=>({id:p.id,name:p.name,email:p.email})),rounds:Array.from({length:10},()=>({})),finished:false,date:new Date().toISOString()};
+  localStorage.setItem("sk_cur",game.id);await store.save("games",game);board()},
+ async resume(){game=(await store.list("games")).find(g=>g.id===localStorage.getItem("sk_cur"));if(!game){localStorage.removeItem("sk_cur");return home()}board()},
+ edit(i){editRound(+i)},
+ save:saveRound,
+ close(){$("#dlg").close()},
+ home(){document.getElementById("pod")?.remove();home()},
+ async rank(){const a=await allTime();
+  $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:flex-end"><button data-a="close">Fermer</button></div>`;
+  $("#dlg").showModal()}
+};
+document.addEventListener("click",e=>{
+ const a=e.target.closest("[data-a]");if(!a)return;
+ if(a.dataset.a==="tog"&&e.target.closest("[data-a=del]"))return;
+ e.stopPropagation();act[a.dataset.a]?.(a.dataset.v);
+});
+init();
+</script>
+</body>
+</html>
