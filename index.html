@@ -62,6 +62,8 @@ h1 .nx,h2 .nx,.nx{color:#b583ff!important}
 /* modale */
 dialog{background:var(--parch);color:var(--ink);border:0;border-radius:12px;padding:18px;width:min(520px,94vw)}
 dialog::backdrop{background:#000a}
+dialog{position:fixed;inset:auto 0 auto 0;top:8px;margin:0 auto;max-height:calc(100dvh - 16px);overflow:auto;-webkit-overflow-scrolling:touch}
+html:has(dialog[open]),html:has(dialog[open]) body{overflow:hidden}
 dialog h2{margin:0 0 10px}
 dialog table{height:auto;min-width:0;table-layout:auto}
 dialog th,dialog td{border:0;padding:5px;color:var(--ink);background:none}
@@ -130,6 +132,11 @@ function calc(){
  return{done,cum,tot:{...tot}};
 }
 
+/* Fenêtre calée sur la zone visible (évite le décalage du curseur avec le clavier iPhone) */
+function fitDlg(){const d=$("#dlg"),v=window.visualViewport;if(!d.open||!v)return;d.style.top=(v.offsetTop+8)+"px";d.style.maxHeight=(v.height-16)+"px"}
+function openDlg(){$("#dlg").showModal();fitDlg()}
+if(window.visualViewport){visualViewport.addEventListener("resize",fitDlg);visualViewport.addEventListener("scroll",fitDlg)}
+document.addEventListener("focusin",e=>{if(e.target.matches("#dlg input"))try{e.target.select()}catch(_){}});
 let errMsg="";
 function showErr(e){console.error(e);errMsg=(e&&e.message)||String(e);if(!game)home()}
 window.addEventListener("error",e=>showErr(e.error||e.message));
@@ -178,7 +185,7 @@ function editRound(i){
  <td style="width:52px"><button type="button" data-a="neg" data-v="${p.id}" aria-label="Changer le signe">±</button></td></tr>`).join("")}</table>
  <p style="margin:8px 0;font-size:.9rem">Saisissez le score total de chaque joueur pour ce tour (négatif possible). Le cumul est calculé automatiquement.</p>
  <div class="row" style="justify-content:flex-end"><button class="ghost" style="color:var(--ink);border-color:var(--ink)" data-a="close">Annuler</button><button data-a="save">Valider le tour</button></div>`;
- $("#dlg").showModal();
+ openDlg();
 }
 function readInputs(){
  const o={};$("#dlg").querySelectorAll("input").forEach(el=>{o[el.dataset.p]={s:el.value}});return o;
@@ -290,7 +297,7 @@ const act={
  send(){if(lastG)sendScores(lastG,$("#mst"))},
  async rank(){const a=await allTime();
   $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:space-between"><button class="red" data-a="reset" ${a.length?"":"disabled"}>Réinitialiser</button><button data-a="close">Fermer</button></div>`;
-  $("#dlg").showModal()},
+  openDlg()},
  async reset(){
   if(!confirm("Réinitialiser l'ALL TIMES RANKING ?\n\nLe classement repart de zéro. La dernière partie et les profils sont conservés. Cette action est irréversible."))return;
   try{for(const x of(await store.list("games")).filter(x=>x.finished&&x.ranked!==false))await store.save("games",{...x,ranked:false});$("#dlg").close();alert("ALL TIMES RANKING réinitialisé.")}
