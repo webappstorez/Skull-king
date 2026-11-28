@@ -81,7 +81,9 @@ dialog table tr:hover{background:none!important}
 dialog tr{cursor:default}
 dialog td.pv{font-weight:700;width:64px}
 /* podium */
-#pod{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#3a2a18,var(--ink));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:9;padding:16px;overflow:auto}
+#pod>:first-child{margin-top:auto}
+#pod>:last-child{margin-bottom:auto}
+#pod{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#3a2a18,var(--ink));display:flex;flex-direction:column;align-items:center;gap:18px;z-index:9;padding:16px;overflow:auto}
 #pod h1{font-size:3rem}
 .pd{display:flex;align-items:flex-end;gap:10px;height:280px}
 .col{width:min(28vw,150px);text-align:center;display:flex;flex-direction:column;justify-content:flex-end}
@@ -281,7 +283,7 @@ function podium(r,g){
  d.innerHTML=`<img class="sk lg" src="${SKULL}" alt="Le capitaine Skull King"><h1>Podium</h1><div class="pd">${slot(1,"c2",2)}${slot(0,"c1",1)}${slot(2,"c3",3)}</div>
  <div class="rk">${r.map((x,i)=>`<div><span>${i+1}. ${esc(x.name)}</span><b>${x.score}</b></div>`).join("")}</div>
  <p class="sub" id="mst" style="margin:0;text-align:center;max-width:420px"></p>
- <div class="row" style="justify-content:center"><button data-a="send">Envoyer les scores</button><button class="ghost" data-a="home">Fermer</button></div>`;
+ <div class="row" style="justify-content:center"><button data-a="home">Fermer</button></div>`;
  document.getElementById("pod")?.remove();document.body.appendChild(d);
 }
 
@@ -307,7 +309,6 @@ const act={
  home(){document.getElementById("pod")?.remove();home()},
 
  async last(){const g=await lastGame();if(!g)return alert("Aucune partie terminée pour l'instant.");podium(g.final,g)},
- send(){if(lastG)sendScores(lastG,$("#mst"))},
  async rank(){const a=await allTime();
   $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:space-between"><button class="red" data-a="reset" ${a.length?"":"disabled"}>Réinitialiser</button><button data-a="close">Fermer</button></div>`;
   openDlg()},
