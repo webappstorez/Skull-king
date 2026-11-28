@@ -134,7 +134,7 @@ let errMsg="";
 function showErr(e){console.error(e);errMsg=(e&&e.message)||String(e);if(!game)home()}
 window.addEventListener("error",e=>showErr(e.error||e.message));
 window.addEventListener("unhandledrejection",e=>showErr(e.reason));
-async function init(){home();try{profiles=await store.list("profiles")}catch(e){showErr(e)}home()}
+async function init(){home();try{profiles=await store.list("profiles");localStorage.setItem("sk_pcache",JSON.stringify(profiles))}catch(e){showErr(e);try{profiles=JSON.parse(localStorage.getItem("sk_pcache")||"[]")}catch(_){}}home()}
 
 function home(){
  game=null;
@@ -194,14 +194,35 @@ async function saveRound(){
 async function finish(c){
  const ranked=game.players.map(p=>({name:p.name,email:p.email,score:c.tot[p.id]})).sort((a,b)=>b.score-a.score);
  game.finished=true;game.final=ranked;game.date=new Date().toISOString();
- await store.save("games",game);localStorage.removeItem("sk_cur");
+ await store.save("games",game);localStorage.removeItem("sk_cur");localStorage.setItem("sk_last",JSON.stringify(game));
  podium(ranked,game);
  sendScores(game,$("#mst"));
 }
-async function lastGame(){return(await store.list("games")).filter(x=>x.finished&&x.final).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]}
+async function lastGame(){
+ let l=null;try{l=(await store.list("games")).filter(x=>x.finished&&x.final).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]}catch(e){console.error(e)}
+ if(l)return l;
+ try{return JSON.parse(localStorage.getItem("sk_last")||"null")}catch(e){return null}
+}
+function emailHtml(g,all){
+ const base=new URL(".",location.href).href,r=g.final,d=new Date(g.date).toLocaleDateString("fr-FR");
+ const F="font-family:Georgia,'Times New Roman',serif;";
+ const col=(i,h,bg,lbl)=>r[i]?`<td width="33%" align="center" valign="bottom" style="padding:0 4px"><div style="${F}color:#ecdcb8;font-size:16px;font-weight:bold;padding-bottom:2px">${i===0?"👑 ":""}${esc(r[i].name)}</div><div style="${F}color:#d9953a;font-size:14px;padding-bottom:6px">${r[i].score} pts</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" valign="top" height="${h}" bgcolor="${bg}" style="background:${bg};height:${h}px;border-radius:8px 8px 0 0;${F}font-size:30px;font-weight:bold;color:#15100b">${lbl}</td></tr></table></td>`:`<td width="33%"></td>`;
+ const rows=a=>a.map((x,k)=>`<tr><td style="padding:6px 10px;border-bottom:1px solid #3a2c1d;${F}color:#ecdcb8;font-size:15px">${k+1}. ${esc(x.name)}${x.date?` <span style="color:#a69377;font-size:12px">(${new Date(x.date).toLocaleDateString("fr-FR")})</span>`:""}</td><td align="right" style="padding:6px 10px;border-bottom:1px solid #3a2c1d;${F}color:#d9953a;font-size:15px;font-weight:bold">${x.score} pts</td></tr>`).join("");
+ const panel=`background:#15100b;background:rgba(21,16,11,.84);padding:10px 12px;border-radius:10px`;
+ return`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#15100b" background="${base}mail-bg.jpg" style="background:#15100b url(${base}mail-bg.jpg) no-repeat center top;background-size:cover"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:100%">
+<tr><td align="center"><img src="${base}capitaine.jpg" width="96" height="122" alt="Skull King" style="display:block;border:2px solid #d9953a;border-radius:12px"></td></tr>
+<tr><td align="center" style="padding:12px 0 2px;${F}font-size:32px;color:#d9953a">Skull King <span style="color:#b583ff">Natixis</span></td></tr>
+<tr><td align="center" style="padding-bottom:20px;${F}font-size:14px;color:#c9b894">Résultats de la partie du ${d}</td></tr>
+<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${col(1,70,"#c8c0b0",2)}${col(0,110,"#d9953a",1)}${col(2,48,"#a8693a",3)}</tr></table></td></tr>
+<tr><td style="${panel};border-radius:0 0 10px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows(r)}</table></td></tr>
+<tr><td align="center" style="padding:24px 0 8px;${F}font-size:22px;color:#d9953a">ALL TIMES RANKING</td></tr>
+<tr><td style="${panel}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows(all)}</table></td></tr>
+</table></td></tr></table>`;
+}
 async function mailBody(g){
  const all=await allTime(),ranked=g.final,d=new Date(g.date).toLocaleDateString("fr-FR");
- const html=`<h2>Skull King Natixis · résultats du ${d}</h2><ol>${ranked.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts</li>`).join("")}</ol><h3>ALL TIMES RANKING</h3><ol>${all.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts (${new Date(r.date).toLocaleDateString("fr-FR")})</li>`).join("")}</ol>`;
+ const html=emailHtml(g,all);
  const txt="Skull King Natixis - résultats du "+d+"\n"+ranked.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts").join("\n")+"\n\nALL TIMES RANKING\n"+all.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts ("+new Date(r.date).toLocaleDateString("fr-FR")+")").join("\n");
  return{html,txt,ranked};
 }
@@ -233,7 +254,7 @@ async function sendMails(ranked,html,txt){
 }
 
 async function allTime(){
- const g=(await store.list("games")).filter(x=>x.finished&&x.final);
+ const g=(await store.list("games")).filter(x=>x.finished&&x.final&&x.ranked!==false);
  return g.flatMap(x=>x.final.map(f=>({name:f.name,score:f.score,date:x.date}))).sort((a,b)=>b.score-a.score).slice(0,10);
 }
 
@@ -251,9 +272,9 @@ function podium(r,g){
 
 const act={
  async add(){const n=$("#pn").value.trim(),m=$("#pm").value.trim();if(!n||!m)return alert("Nom et email requis.");
-  const p={id:uid(),name:n,email:m};profiles.push(p);await store.save("profiles",p);home()},
+  const p={id:uid(),name:n,email:m};profiles.push(p);await store.save("profiles",p);localStorage.setItem("sk_pcache",JSON.stringify(profiles));home()},
  tog(id){sel.has(id)?sel.delete(id):sel.add(id);home()},
- async del(id){if(!confirm("Supprimer ce profil ?"))return;profiles=profiles.filter(p=>p.id!==id);sel.delete(id);await store.del("profiles",id);home()},
+ async del(id){if(!confirm("Supprimer ce profil ?"))return;profiles=profiles.filter(p=>p.id!==id);sel.delete(id);await store.del("profiles",id);localStorage.setItem("sk_pcache",JSON.stringify(profiles));home()},
  async start(){game={id:uid(),players:profiles.filter(p=>sel.has(p.id)).map(p=>({id:p.id,name:p.name,email:p.email})),rounds:Array.from({length:10},()=>({})),finished:false,date:new Date().toISOString()};
   localStorage.setItem("sk_cur",game.id);await store.save("games",game);board()},
  async resume(){game=(await store.list("games")).find(g=>g.id===localStorage.getItem("sk_cur"));if(!game){localStorage.removeItem("sk_cur");return home()}board()},
@@ -269,8 +290,8 @@ const act={
   $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:space-between"><button class="red" data-a="reset" ${a.length?"":"disabled"}>Réinitialiser</button><button data-a="close">Fermer</button></div>`;
   $("#dlg").showModal()},
  async reset(){
-  if(!confirm("Réinitialiser l'ALL TIMES RANKING ?\n\nToutes les parties terminées seront supprimées définitivement (classement et dernière partie). Cette action est irréversible."))return;
-  try{for(const x of(await store.list("games")).filter(x=>x.finished))await store.del("games",x.id);$("#dlg").close();alert("ALL TIMES RANKING réinitialisé.")}
+  if(!confirm("Réinitialiser l'ALL TIMES RANKING ?\n\nLe classement repart de zéro. La dernière partie et les profils sont conservés. Cette action est irréversible."))return;
+  try{for(const x of(await store.list("games")).filter(x=>x.finished&&x.ranked!==false))await store.save("games",{...x,ranked:false});$("#dlg").close();alert("ALL TIMES RANKING réinitialisé.")}
   catch(e){alert("Échec de la réinitialisation : "+(e.message||e))}
  }
 };
