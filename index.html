@@ -148,7 +148,7 @@ function home(){
  <div class="sec"><h2>Joueurs de la partie (${sel.size})</h2>
   ${profiles.length?profiles.map(p=>`<div class="pf ${sel.has(p.id)?"on":""}" data-a="tog" data-v="${p.id}"><span class="box">${sel.has(p.id)?"✓":""}</span><span class="n">${esc(p.name)}<small>${esc(p.email)}</small></span><button class="x" data-a="del" data-v="${p.id}" aria-label="Supprimer">✕</button></div>`).join(""):"<p class='sub'>Ajoutez au moins 2 profils pour commencer.</p>"}
  </div>
- <div class="row"><button data-a="start" ${sel.size<2?"disabled":""}>Démarrer la partie</button><button class="ghost" data-a="rank">ALL TIMES RANKING</button></div></div>`;
+ <div class="row"><button data-a="start" ${sel.size<2?"disabled":""}>Démarrer la partie</button><button class="ghost" data-a="last">Dernière partie</button><button class="ghost" data-a="rank">ALL TIMES RANKING</button></div></div>`;
 }
 
 function board(){
@@ -195,19 +195,31 @@ async function finish(c){
  const ranked=game.players.map(p=>({name:p.name,email:p.email,score:c.tot[p.id]})).sort((a,b)=>b.score-a.score);
  game.finished=true;game.final=ranked;game.date=new Date().toISOString();
  await store.save("games",game);localStorage.removeItem("sk_cur");
- podium(ranked);
- const all=await allTime();
- const html=`<h2>Skull King Natixis · résultats</h2><ol>${ranked.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts</li>`).join("")}</ol><h3>ALL TIMES RANKING</h3><ol>${all.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts (${new Date(r.date).toLocaleDateString("fr-FR")})</li>`).join("")}</ol>`;
- const txt="Skull King Natixis - résultats\n"+ranked.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts").join("\n")+"\n\nALL TIMES RANKING\n"+all.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts ("+new Date(r.date).toLocaleDateString("fr-FR")+")").join("\n");
- try{await sendMails(ranked,html,txt)}catch(e){console.error(e);alert("Envoi des mails impossible : "+(e.message||e))}
+ podium(ranked,game);
+ sendScores(game,$("#mst"));
+}
+async function lastGame(){return(await store.list("games")).filter(x=>x.finished&&x.final).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]}
+async function mailBody(g){
+ const all=await allTime(),ranked=g.final,d=new Date(g.date).toLocaleDateString("fr-FR");
+ const html=`<h2>Skull King Natixis · résultats du ${d}</h2><ol>${ranked.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts</li>`).join("")}</ol><h3>ALL TIMES RANKING</h3><ol>${all.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts (${new Date(r.date).toLocaleDateString("fr-FR")})</li>`).join("")}</ol>`;
+ const txt="Skull King Natixis - résultats du "+d+"\n"+ranked.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts").join("\n")+"\n\nALL TIMES RANKING\n"+all.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts ("+new Date(r.date).toLocaleDateString("fr-FR")+")").join("\n");
+ return{html,txt,ranked};
+}
+let sending=false;
+async function sendScores(g,el){
+ const set=m=>{if(el)el.textContent=m};
+ if(sending)return;sending=true;
+ try{set("Envoi en cours…");const{html,txt,ranked}=await mailBody(g);const n=await sendMails(ranked,html,txt);set(n?"✅ "+n+" mail(s) envoyé(s) aux joueurs de la partie.":"Messagerie ouverte avec les résultats.")}
+ catch(e){console.error(e);set("❌ "+(e.message||e))}
+ sending=false;
 }
 
 /* Envoi des mails via EmailJS (gratuit, 200 mails/mois). Sans clés : ouvre votre messagerie avec le message prêt. */
 const EJS={service:"service_geoz0ea",template:"template_6u3qw5a",key:"YcItg47K4SwYGJMX6"};
 async function sendMails(ranked,html,txt){
  const subject="Skull King Natixis : résultats de la partie",list=ranked.filter(r=>r.email);
- if(!EJS.key){
-  location.href="mailto:"+list.map(r=>r.email).join(",")+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(txt);return;
+ if(!EJS.key||!list.length){
+  location.href="mailto:"+list.map(r=>r.email).join(",")+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(txt);return 0;
  }
  const errs=[];
  for(const r of list){
@@ -216,7 +228,8 @@ async function sendMails(ranked,html,txt){
   if(!res.ok)errs.push(r.name+" ("+await res.text()+")");
   await new Promise(k=>setTimeout(k,1100));
  }
- if(errs.length)throw new Error("Échec pour : "+errs.join(", "));
+ if(errs.length)throw new Error("Échec pour : "+errs.join(" ; "));
+ return list.length;
 }
 
 async function allTime(){
@@ -224,13 +237,16 @@ async function allTime(){
  return g.flatMap(x=>x.final.map(f=>({name:f.name,score:f.score,date:x.date}))).sort((a,b)=>b.score-a.score).slice(0,10);
 }
 
-function podium(r){
+let lastG=null;
+function podium(r,g){
+ lastG=g;
  const slot=(i,cls,lbl)=>r[i]?`<div class="col ${cls}"><div class="who">${i===0?'<span class="crown">👑</span>':""}<div class="nm">${esc(r[i].name)}</div><div class="pt">${r[i].score} pts</div></div><div class="blk">${lbl}</div></div>`:"";
  const d=document.createElement("div");d.id="pod";
  d.innerHTML=`<img class="sk lg" src="${SKULL}" alt="Le capitaine Skull King"><h1>Podium</h1><div class="pd">${slot(1,"c2",2)}${slot(0,"c1",1)}${slot(2,"c3",3)}</div>
  <div class="rk">${r.map((x,i)=>`<div><span>${i+1}. ${esc(x.name)}</span><b>${x.score}</b></div>`).join("")}</div>
- <p class="sub" style="margin:0">Résultats et ALL TIMES RANKING envoyés par mail.</p><button data-a="home">Terminer</button>`;
- document.body.appendChild(d);
+ <p class="sub" id="mst" style="margin:0;text-align:center;max-width:420px"></p>
+ <div class="row" style="justify-content:center"><button data-a="send">Envoyer les scores</button><button class="ghost" data-a="home">Fermer</button></div>`;
+ document.getElementById("pod")?.remove();document.body.appendChild(d);
 }
 
 const act={
@@ -246,9 +262,17 @@ const act={
  close(){$("#dlg").close()},
  neg(id){const el=$("#dlg").querySelector(`input[data-p="${id}"]`);const v=parseInt(el.value,10);if(!isNaN(v))el.value=-v},
  home(){document.getElementById("pod")?.remove();home()},
+
+ async last(){const g=await lastGame();if(!g)return alert("Aucune partie terminée pour l'instant.");podium(g.final,g)},
+ send(){if(lastG)sendScores(lastG,$("#mst"))},
  async rank(){const a=await allTime();
-  $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:flex-end"><button data-a="close">Fermer</button></div>`;
-  $("#dlg").showModal()}
+  $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:space-between"><button class="red" data-a="reset" ${a.length?"":"disabled"}>Réinitialiser</button><button data-a="close">Fermer</button></div>`;
+  $("#dlg").showModal()},
+ async reset(){
+  if(!confirm("Réinitialiser l'ALL TIMES RANKING ?\n\nToutes les parties terminées seront supprimées définitivement (classement et dernière partie). Cette action est irréversible."))return;
+  try{for(const x of(await store.list("games")).filter(x=>x.finished))await store.del("games",x.id);$("#dlg").close();alert("ALL TIMES RANKING réinitialisé.")}
+  catch(e){alert("Échec de la réinitialisation : "+(e.message||e))}
+ }
 };
 document.addEventListener("click",e=>{
  const a=e.target.closest("[data-a]");if(!a)return;
