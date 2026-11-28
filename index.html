@@ -155,13 +155,13 @@ function board(){
  const P=game.players,c=calc(),t=c.done?c.cum[c.done-1].t:null;
  let mx=null,mn=null;if(t){const v=P.map(p=>t[p.id]);mx=Math.max(...v);mn=Math.min(...v);if(mx===mn)mx=mn=null}
  const CLOSE=30; /* écart max avec le premier pour que le 3e ait une cible verte */
- const tg=c=>`<svg class="tg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#fff" stroke="${c}" stroke-width="3"/><circle cx="12" cy="12" r="6" fill="#fff" stroke="${c}" stroke-width="3"/><circle cx="12" cy="12" r="2.2" fill="${c}"/></svg>`;
+ const tg=(c,o=1)=>`<svg class="tg" style="opacity:${o}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#fff" stroke="${c}" stroke-width="3"/><circle cx="12" cy="12" r="6" fill="#fff" stroke="${c}" stroke-width="3"/><circle cx="12" cy="12" r="2.2" fill="${c}"/></svg>`;
  const dv=t?[...new Set(P.map(p=>t[p.id]))].sort((a,b)=>b-a):[],best=dv[0];
  const bd=p=>{if(!t)return"";let h="";const v=t[p.id],rk=dv.indexOf(v);
   if(mx!==null){
-   if(rk===0)h+='<span title="En tête">👑</span>'+tg("#e0422f");
+   if(rk===0)h+=tg("#e0422f");
    else if(rk===1)h+=tg("#f08a24")+`<span class="gap">-${best-v}</span>`;
-   else if(rk===2&&best-v<=CLOSE)h+=tg("#3fae5a")+`<span class="gap">-${best-v}</span>`;}
+   else if(rk===2&&best-v<=CLOSE)h+=tg("#f5d442",.6)+`<span class="gap">-${best-v}</span>`;}
   if(v===mn)h+='<span title="Dernier">🫏</span>';return h};
  const next=game.rounds.findIndex((r,i)=>!c.cum[i].ok);
  $("#app").innerHTML=`<div id="game"><div class="bar"><div class="row" style="flex-wrap:nowrap"><img class="sk sm" src="${SKULL}" alt=""><h2>Skull King <span class="nx">Natixis</span></h2></div><div class="row"><button class="ghost" data-a="home">Accueil</button></div></div>
