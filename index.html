@@ -203,15 +203,17 @@ async function lastGame(){
  if(l)return l;
  try{return JSON.parse(localStorage.getItem("sk_last")||"null")}catch(e){return null}
 }
+/* Noms des images déposées dans le dépôt GitHub, à côté de index.html */
+const IMG_BG="IMG_0247.jpeg",IMG_CAP="IMG_0248.jpeg";
 function emailHtml(g,all){
  const base=new URL(".",location.href).href,r=g.final,d=new Date(g.date).toLocaleDateString("fr-FR");
  const F="font-family:Georgia,'Times New Roman',serif;";
  const col=(i,h,bg,lbl)=>r[i]?`<td width="33%" align="center" valign="bottom" style="padding:0 4px"><div style="${F}color:#ecdcb8;font-size:16px;font-weight:bold;padding-bottom:2px">${i===0?"👑 ":""}${esc(r[i].name)}</div><div style="${F}color:#d9953a;font-size:14px;padding-bottom:6px">${r[i].score} pts</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" valign="top" height="${h}" bgcolor="${bg}" style="background:${bg};height:${h}px;border-radius:8px 8px 0 0;${F}font-size:30px;font-weight:bold;color:#15100b">${lbl}</td></tr></table></td>`:`<td width="33%"></td>`;
  const rows=a=>a.map((x,k)=>`<tr><td style="padding:6px 10px;border-bottom:1px solid #3a2c1d;${F}color:#ecdcb8;font-size:15px">${k+1}. ${esc(x.name)}${x.date?` <span style="color:#a69377;font-size:12px">(${new Date(x.date).toLocaleDateString("fr-FR")})</span>`:""}</td><td align="right" style="padding:6px 10px;border-bottom:1px solid #3a2c1d;${F}color:#d9953a;font-size:15px;font-weight:bold">${x.score} pts</td></tr>`).join("");
  const panel=`background:#15100b;background:rgba(21,16,11,.84);padding:10px 12px;border-radius:10px`;
- return`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#15100b" background="${base}mail-bg.jpg" style="background:#15100b url(${base}mail-bg.jpg) no-repeat center top;background-size:cover"><tr><td align="center" style="padding:28px 12px">
+ return`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#15100b" background="${base}${IMG_BG}" style="background:#15100b url(${base}${IMG_BG}) no-repeat center top;background-size:cover"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:100%">
-<tr><td align="center"><img src="${base}capitaine.jpg" width="96" height="122" alt="Skull King" style="display:block;border:2px solid #d9953a;border-radius:12px"></td></tr>
+<tr><td align="center"><img src="${base}${IMG_CAP}" width="96" height="122" alt="Skull King" style="display:block;border:2px solid #d9953a;border-radius:12px"></td></tr>
 <tr><td align="center" style="padding:12px 0 2px;${F}font-size:32px;color:#d9953a">Skull King <span style="color:#b583ff">Natixis</span></td></tr>
 <tr><td align="center" style="padding-bottom:20px;${F}font-size:14px;color:#c9b894">Résultats de la partie du ${d}</td></tr>
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${col(1,70,"#c8c0b0",2)}${col(0,110,"#d9953a",1)}${col(2,48,"#a8693a",3)}</tr></table></td></tr>
