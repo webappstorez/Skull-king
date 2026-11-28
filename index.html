@@ -68,6 +68,15 @@ dialog h2{margin:0 0 10px}
 dialog table{height:auto;min-width:0;table-layout:auto}
 dialog th,dialog td{border:0;padding:5px;color:var(--ink);background:none}
 dialog input{background:#fff8e6;border-color:#c9b68a;color:var(--ink);text-align:center;padding:.4em}
+.kr{display:flex;align-items:center;gap:10px;margin:6px 0}
+.kn{flex:1;font-weight:700;overflow-wrap:anywhere}
+.kf{flex:1.4;background:#fff8e6;border:2px solid #c9b68a;border-radius:8px;min-height:46px;display:grid;place-items:center;font-size:1.35rem;font-weight:700;color:var(--ink);cursor:pointer}
+.kf i{color:#b8a67e;font-style:normal;font-weight:400}
+.kf.on{border-color:var(--sea);box-shadow:0 0 0 3px #3d8a8255}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 4px}
+.kp button{background:#e4cf9f;color:var(--ink);font-size:1.35rem;padding:.55em 0}
+.kp button.nx2{background:var(--gold);grid-column:span 3;font-size:1.05rem;padding:.6em 0}
+#dlg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 dialog table tr:hover{background:none!important}
 dialog tr{cursor:default}
 dialog td.pv{font-weight:700;width:64px}
@@ -136,7 +145,6 @@ function calc(){
 function fitDlg(){const d=$("#dlg"),v=window.visualViewport;if(!d.open||!v)return;d.style.top=(v.offsetTop+8)+"px";d.style.maxHeight=(v.height-16)+"px"}
 function openDlg(){$("#dlg").showModal();fitDlg()}
 if(window.visualViewport){visualViewport.addEventListener("resize",fitDlg);visualViewport.addEventListener("scroll",fitDlg)}
-document.addEventListener("focusin",e=>{if(e.target.matches("#dlg input"))try{e.target.select()}catch(_){}});
 let errMsg="";
 function showErr(e){console.error(e);errMsg=(e&&e.message)||String(e);if(!game)home()}
 window.addEventListener("error",e=>showErr(e.error||e.message));
@@ -177,19 +185,17 @@ function board(){
  <tfoot><tr><td>Σ</td>${P.map(p=>`<td>${c.done?c.cum[c.done-1].t[p.id]:0}</td>`).join("")}</tr></tfoot></table></div></div>`;
 }
 
+let vals={},cur=null,fresh=false;
+function drawRows(){$("#kpr").innerHTML=game.players.map(p=>`<div class="kr"><span class="kn">${esc(p.name)}</span><div class="kf ${p.id===cur?"on":""}" data-a="fld" data-v="${p.id}">${vals[p.id]===""?"<i>0</i>":esc(vals[p.id])}</div></div>`).join("")}
 function editRound(i){
- editing=i;const P=game.players,r=game.rounds[i];
- $("#dlg").innerHTML=`<h2>Tour ${i+1} · score du tour</h2><table>
- ${P.map(p=>`<tr><td style="text-align:left;font-weight:700">${esc(p.name)}</td>
- <td><input type="number" inputmode="numeric" step="10" data-p="${p.id}" data-f="s" value="${(r[p.id]||{}).s??""}" placeholder="0"></td>
- <td style="width:52px"><button type="button" data-a="neg" data-v="${p.id}" aria-label="Changer le signe">±</button></td></tr>`).join("")}</table>
- <p style="margin:8px 0;font-size:.9rem">Saisissez le score total de chaque joueur pour ce tour (négatif possible). Le cumul est calculé automatiquement.</p>
- <div class="row" style="justify-content:flex-end"><button class="ghost" style="color:var(--ink);border-color:var(--ink)" data-a="close">Annuler</button><button data-a="save">Valider le tour</button></div>`;
- openDlg();
+ editing=i;const P=game.players,r=game.rounds[i];vals={};P.forEach(p=>vals[p.id]=String((r[p.id]||{}).s??""));
+ cur=(P.find(p=>vals[p.id]==="")||P[0]).id;fresh=vals[cur]!=="";
+ $("#dlg").innerHTML=`<h2>Tour ${i+1} · score du tour</h2><div id="kpr"></div>
+ <div class="kp">${["1","2","3","4","5","6","7","8","9","±","0","⌫"].map(k=>`<button type="button" data-a="key" data-v="${k}" aria-label="${k}">${k}</button>`).join("")}<button type="button" class="nx2" data-a="key" data-v="next">Joueur suivant ▸</button></div>
+ <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="ghost" style="color:var(--ink);border-color:var(--ink)" data-a="close">Annuler</button><button data-a="save">Valider le tour</button></div>`;
+ drawRows();openDlg();
 }
-function readInputs(){
- const o={};$("#dlg").querySelectorAll("input").forEach(el=>{o[el.dataset.p]={s:el.value}});return o;
-}
+function readInputs(){const o={};game.players.forEach(p=>{const v=vals[p.id];o[p.id]={s:v==="-"?"":v}});return o}
 
 async function saveRound(){
  game.rounds[editing]=readInputs();$("#dlg").close();
@@ -290,6 +296,13 @@ const act={
  edit(i){editRound(+i)},
  save:saveRound,
  close(){$("#dlg").close()},
+ fld(id){cur=id;fresh=vals[id]!=="";drawRows()},
+ key(v){let t=vals[cur];
+  if(v==="next"){const P=game.players,k=P.findIndex(p=>p.id===cur);cur=P[(k+1)%P.length].id;fresh=vals[cur]!=="";return drawRows()}
+  if(v==="±")t=t.startsWith("-")?t.slice(1):"-"+t;
+  else if(v==="⌫"){t=fresh?"":t.slice(0,-1);fresh=false}
+  else{if(fresh)t=t.startsWith("-")?"-":"";fresh=false;if(t.replace("-","").length<4)t+=v}
+  vals[cur]=t;drawRows()},
  neg(id){const el=$("#dlg").querySelector(`input[data-p="${id}"]`);const v=parseInt(el.value,10);if(!isNaN(v))el.value=-v},
  home(){document.getElementById("pod")?.remove();home()},
 
