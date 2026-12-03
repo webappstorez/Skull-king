@@ -76,6 +76,7 @@ dialog input{background:#fff8e6;border-color:#c9b68a;color:var(--ink);text-align
 .kp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 4px}
 .kp button{background:#e4cf9f;color:var(--ink);font-size:1.35rem;padding:.55em 0}
 .kp button.nx2{background:var(--gold);grid-column:span 3;font-size:1.05rem;padding:.6em 0}
+#dlg textarea{-webkit-user-select:text;user-select:text;width:100%;min-height:150px;background:#fff8e6;border:1px solid #c9b68a;border-radius:6px;padding:.6em;color:var(--ink);font:inherit}
 #dlg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 dialog table tr:hover{background:none!important}
 dialog tr{cursor:default}
@@ -108,7 +109,7 @@ dialog td.pv{font-weight:700;width:64px}
 <dialog id="dlg"></dialog>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getFirestore,collection,doc,setDoc,getDocs,addDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,doc,setDoc,getDocs,getDoc,addDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* 1) Collez ici la config de votre projet Firebase (Paramètres du projet > Vos applications > Web) */
 const CFG={apiKey:"AIzaSyA6iSf7Fvrb4Zg8tBzm_JWpZldQnlObKis",authDomain:"skull-5e290.firebaseapp.com",projectId:"skull-5e290",storageBucket:"skull-5e290.firebasestorage.app",messagingSenderId:"739054516207",appId:"1:739054516207:web:a4fd3fa08eaf98877a681a"};
@@ -119,6 +120,7 @@ const db=live?getFirestore(initializeApp(CFG)):null;
 const store={
  async list(c){if(live)return(await getDocs(collection(db,c))).docs.map(d=>d.data());return JSON.parse(localStorage.getItem("sk_"+c)||"[]")},
  async save(c,o){if(live)return setDoc(doc(db,c,o.id),o);const l=await this.list(c),i=l.findIndex(x=>x.id===o.id);i<0?l.push(o):l[i]=o;localStorage.setItem("sk_"+c,JSON.stringify(l))},
+ async get(c,id){if(live){const d=await getDoc(doc(db,c,id));return d.exists()?d.data():null}return(await this.list(c)).find(x=>x.id===id)||null},
  async del(c,id){if(live)return deleteDoc(doc(db,c,id));localStorage.setItem("sk_"+c,JSON.stringify((await this.list(c)).filter(x=>x.id!==id)))}
 };
 
@@ -151,7 +153,7 @@ let errMsg="";
 function showErr(e){console.error(e);errMsg=(e&&e.message)||String(e);if(!game)home()}
 window.addEventListener("error",e=>showErr(e.error||e.message));
 window.addEventListener("unhandledrejection",e=>showErr(e.reason));
-async function init(){home();try{profiles=await store.list("profiles");localStorage.setItem("sk_pcache",JSON.stringify(profiles))}catch(e){showErr(e);try{profiles=JSON.parse(localStorage.getItem("sk_pcache")||"[]")}catch(_){}}home()}
+async function init(){home();try{profiles=await store.list("profiles");localStorage.setItem("sk_pcache",JSON.stringify(profiles))}catch(e){showErr(e);try{profiles=JSON.parse(localStorage.getItem("sk_pcache")||"[]")}catch(_){}}home();syncBackup()}
 
 function home(){
  game=null;
@@ -206,18 +208,76 @@ async function saveRound(){
  if(c.done===10&&!game.finished)await finish(c);
 }
 
+function backup(g){
+ try{localStorage.setItem("sk_last",JSON.stringify(g));const l=JSON.parse(localStorage.getItem("sk_backup")||"[]").filter(x=>x.id!==g.id);l.push(g);localStorage.setItem("sk_backup",JSON.stringify(l.slice(-30)))}catch(e){console.error(e)}
+}
+/* Enregistre en base puis relit le document pour vérifier qu'il y est bien (3 tentatives) */
+async function saveVerified(g){
+ for(let k=0;k<3;k++){
+  try{await store.save("games",g);const r=await store.get("games",g.id);if(r&&r.finished&&r.final&&r.final.length===g.final.length)return true}catch(e){console.error(e)}
+  await new Promise(r=>setTimeout(r,800*(k+1)));
+ }
+ return false;
+}
 async function finish(c){
  const ranked=game.players.map(p=>({name:p.name,email:p.email,score:c.tot[p.id]})).sort((a,b)=>b.score-a.score);
  game.finished=true;game.final=ranked;game.date=new Date().toISOString();
- await store.save("games",game);localStorage.removeItem("sk_cur");localStorage.setItem("sk_last",JSON.stringify(game));
+ backup(game);localStorage.removeItem("sk_cur");
  podium(ranked,game);
+ const el=$("#dbs");if(el)el.textContent="Enregistrement en base…";
+ const ok=await saveVerified(game);
+ if(el){el.textContent=ok?"✅ Résultats enregistrés en base.":"⚠️ Enregistrement en base non confirmé : une copie est gardée sur cet appareil et sera renvoyée à la prochaine ouverture de l'appli.";el.style.color=ok?"":"#ff9a85"}
  sendScores(game,$("#mst"));
 }
+function finalOf(g){
+ if(!g.rounds||g.rounds.length<10)return null;
+ const tot={};g.players.forEach(p=>tot[p.id]=0);
+ for(const rd of g.rounds){for(const p of g.players){const v=sc(0,rd[p.id]);if(v===null)return null;tot[p.id]+=v}}
+ return g.players.map(p=>({name:p.name,email:p.email,score:tot[p.id]})).sort((a,b)=>b.score-a.score);
+}
+/* Parties dont les 10 tours sont saisis mais jamais finalisées en base : on les finalise */
+async function recover(){
+ try{for(const g of await store.list("games")){if(g.players&&(!g.finished||!g.final)){const f=finalOf(g);if(f){g.finished=true;g.final=f;g.date=g.date||new Date().toISOString();await store.save("games",g)}}}}catch(e){console.error(e)}
+}
+/* Renvoie en base les parties gardées sur l'appareil si elles manquent */
+async function syncBackup(){
+ try{
+  const l=JSON.parse(localStorage.getItem("sk_backup")||"[]"),one=JSON.parse(localStorage.getItem("sk_last")||"null");
+  if(one&&!l.some(x=>x.id===one.id))l.push(one);
+  if(!l.length)return;
+  const ids=new Set((await store.list("games")).map(x=>x.id));
+  for(const g of l)if(g&&g.id&&g.final&&!ids.has(g.id))await store.save("games",g);
+ }catch(e){console.error(e)}
+}
 async function lastGame(){
+ await syncBackup();await recover();
  let l=null;try{l=(await store.list("games")).filter(x=>x.finished&&x.final).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]}catch(e){console.error(e)}
  if(l)return l;
  try{return JSON.parse(localStorage.getItem("sk_last")||"null")}catch(e){return null}
 }
+/* Restauration depuis le texte d'un mail de résultats (liste « 1. Nom : 319 pts ») */
+function parseMail(t){
+ const head=String(t).split(/ALL\s*TIMES/i)[0],out=[];
+ const L=head.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ for(let k=0;k<L.length;k++){
+  const m=L[k].match(/^(\d+)\s*[.)]\s*(.+?)\s*(?::\s*(-?\d+)\s*pts?)?$/i);if(!m)continue;
+  if(m[3]!==undefined)out.push({name:m[2].trim(),score:+m[3]});
+  else{const n=(L[k+1]||"").match(/^(-?\d+)\s*pts?$/i);if(n)out.push({name:m[2].trim(),score:+n[1]})}
+ }
+ if(out.length<2){out.length=0;
+  for(const m of head.matchAll(/([^\n:]+?)\s*:\s*(-?\d+)\s*pts?\b/gi)){
+   const name=m[1].replace(/^.*\d+\.\s+/,"").replace(/^[\s\d.)\-–•]+/,"").trim();if(name)out.push({name,score:+m[2]});
+  }
+ }
+ const d=String(t).match(/(\d{2})\/(\d{2})\/(\d{4})/);
+ return{out,date:d?d[3]+"-"+d[2]+"-"+d[1]+"T12:00:00":new Date().toISOString()};
+}
+function restoreDlg(){
+ $("#dlg").innerHTML=`<h2>Restaurer une partie</h2><p style="margin:0 0 8px">Aucune partie enregistrée. Ouvrez le mail de résultats, copiez la liste de la partie (« 1. Nom : 319 pts », …) et collez-la ici.</p><textarea id="rtxt" placeholder="1. Test : 319 pts&#10;2. Zac : 261 pts&#10;3. Flo : 119 pts"></textarea>
+ <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ghost" style="color:var(--ink);border-color:var(--ink)" data-a="close">Annuler</button><button data-a="restore">Restaurer</button></div>`;
+ openDlg();
+}
+
 /* Noms des images déposées dans le dépôt GitHub, à côté de index.html */
 const IMG_BG="IMG_0247.jpeg",IMG_CAP="IMG_0248.jpeg";
 function emailHtml(g,all){
@@ -296,6 +356,7 @@ function podium(r,g,resend){
  const d=document.createElement("div");d.id="pod";
  d.innerHTML=`<img class="sk lg" src="${SKULL}" alt="Le capitaine Skull King"><h1>Podium</h1><div class="pd">${slot(1,"c2",2)}${slot(0,"c1",1)}${slot(2,"c3",3)}</div>
  <div class="rk">${r.map((x,i)=>`<div><span>${i+1}. ${esc(x.name)}</span><b>${x.score}</b></div>`).join("")}</div>
+ <p class="sub" id="dbs" style="margin:0;text-align:center;max-width:420px"></p>
  <p class="sub" id="mst" style="margin:0;text-align:center;max-width:420px;white-space:pre-line"></p>
  <div class="row" style="justify-content:center">${resend?'<button data-a="send">Renvoyer les résultats</button><button class="ghost" data-a="home">Fermer</button>':'<button data-a="home">Fermer</button>'}</div>`;
  document.getElementById("pod")?.remove();document.body.appendChild(d);
@@ -322,7 +383,17 @@ const act={
  neg(id){const el=$("#dlg").querySelector(`input[data-p="${id}"]`);const v=parseInt(el.value,10);if(!isNaN(v))el.value=-v},
  home(){document.getElementById("pod")?.remove();home()},
 
- async last(){const g=await lastGame();if(!g)return alert("Aucune partie terminée pour l'instant.");podium(g.final,g,true)},
+ async last(){const g=await lastGame();if(!g)return restoreDlg();podium(g.final,g,true)},
+ async restore(){
+  const{out,date}=parseMail($("#rtxt").value);
+  if(out.length<2)return alert("Je ne trouve pas au moins 2 lignes du type « 1. Nom : 319 pts ». Collez la liste des résultats de la partie.");
+  const rank=confirm("Compter cette partie dans l'ALL TIMES RANKING ?");
+  const pf=n=>profiles.find(p=>p.name.toLowerCase()===n.toLowerCase())||{id:uid(),name:n,email:""};
+  const pl=out.map(x=>({p:pf(x.name),v:x.score}));
+  const g={id:"restore_"+uid(),players:pl.map(x=>({id:x.p.id,name:x.p.name,email:x.p.email})),rounds:[],finished:true,ranked:rank,
+   final:pl.map(x=>({name:x.p.name,email:x.p.email,score:x.v})).sort((a,b)=>b.score-a.score),date};
+  try{await store.save("games",g);backup(g);$("#dlg").close();podium(g.final,g,true)}catch(e){alert("Échec de la restauration : "+(e.message||e))}
+ },
  send(){if(lastG)sendScores(lastG,$("#mst"))},
  async rank(){const a=await allTime();
   $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:space-between"><button class="red" data-a="reset" ${a.length?"":"disabled"}>Réinitialiser</button><button data-a="close">Fermer</button></div>`;
