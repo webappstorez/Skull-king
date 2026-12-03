@@ -68,7 +68,9 @@ dialog h2{margin:0 0 10px}
 dialog table{height:auto;min-width:0;table-layout:auto}
 dialog th,dialog td{border:0;padding:5px;color:var(--ink);background:none}
 dialog input{background:#fff8e6;border-color:#c9b68a;color:var(--ink);text-align:center;padding:.4em}
-.kr{display:flex;align-items:center;gap:10px;margin:6px 0}
+.kr{display:flex;align-items:center;gap:6px;margin:6px 0}
+.qk{flex:none;width:50px;background:#e4cf9f;color:var(--ink);font-size:.95rem;padding:.7em 0}
+.qk.m{background:#e9b9a8}
 .kn{flex:1;font-weight:700;overflow-wrap:anywhere}
 .kf{flex:1.4;background:#fff8e6;border:2px solid #c9b68a;border-radius:8px;min-height:46px;display:grid;place-items:center;font-size:1.35rem;font-weight:700;color:var(--ink);cursor:pointer}
 .kf i{color:#b8a67e;font-style:normal;font-weight:400}
@@ -76,6 +78,10 @@ dialog input{background:#fff8e6;border-color:#c9b68a;color:var(--ink);text-align
 .kp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 4px}
 .kp button{background:#e4cf9f;color:var(--ink);font-size:1.35rem;padding:.55em 0}
 .kp button.nx2{background:var(--gold);grid-column:span 3;font-size:1.05rem;padding:.6em 0}
+.gr{display:flex;align-items:flex-start;gap:10px;padding:9px 4px;border-bottom:1px solid #c9b68a;cursor:pointer;color:var(--ink)}
+.gr .box{flex:none;width:22px;height:22px;margin-top:2px;border:2px solid #7a6a4a;border-radius:5px;display:grid;place-items:center;font-size:.9rem}
+.gr.on .box{background:var(--blood);border-color:var(--blood);color:#fff}
+.gr small{display:block;color:#6b5a3c}
 #dlg textarea{-webkit-user-select:text;user-select:text;width:100%;min-height:150px;background:#fff8e6;border:1px solid #c9b68a;border-radius:6px;padding:.6em;color:var(--ink);font:inherit}
 #dlg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 dialog table tr:hover{background:none!important}
@@ -190,7 +196,7 @@ function board(){
 }
 
 let vals={},cur=null,fresh=false;
-function drawRows(){$("#kpr").innerHTML=game.players.map(p=>`<div class="kr"><span class="kn">${esc(p.name)}</span><div class="kf ${p.id===cur?"on":""}" data-a="fld" data-v="${p.id}">${vals[p.id]===""?"<i>0</i>":esc(vals[p.id])}</div></div>`).join("")}
+function drawRows(){const q=10*(editing+1);$("#kpr").innerHTML=game.players.map(p=>`<div class="kr"><span class="kn">${esc(p.name)}</span><button type="button" class="qk m" data-a="qk" data-v="${p.id}|-${q}" aria-label="Mettre -${q}">−${q}</button><div class="kf ${p.id===cur?"on":""}" data-a="fld" data-v="${p.id}">${vals[p.id]===""?"<i>0</i>":esc(vals[p.id])}</div><button type="button" class="qk" data-a="qk" data-v="${p.id}|${q}" aria-label="Mettre +${q}">+${q}</button></div>`).join("")}
 function editRound(i){
  editing=i;const P=game.players,r=game.rounds[i];vals={};P.forEach(p=>vals[p.id]=String((r[p.id]||{}).s??""));
  cur=(P.find(p=>vals[p.id]==="")||P[0]).id;fresh=vals[cur]!=="";
@@ -204,7 +210,9 @@ function readInputs(){const o={};game.players.forEach(p=>{const v=vals[p.id];o[p
 async function saveRound(){
  game.rounds[editing]=readInputs();$("#dlg").close();
  const c=calc();
- await store.save("games",game);board();
+ try{localStorage.setItem("sk_curgame",JSON.stringify(game))}catch(_){}
+ try{await store.save("games",game)}catch(e){console.error(e);alert("⚠️ Enregistrement en base impossible : "+(e.message||e)+"\nLa partie est gardée sur cet appareil.")}
+ board();
  if(c.done===10&&!game.finished)await finish(c);
 }
 
@@ -222,12 +230,25 @@ async function saveVerified(g){
 async function finish(c){
  const ranked=game.players.map(p=>({name:p.name,email:p.email,score:c.tot[p.id]})).sort((a,b)=>b.score-a.score);
  game.finished=true;game.final=ranked;game.date=new Date().toISOString();
- backup(game);localStorage.removeItem("sk_cur");
+ backup(game);localStorage.removeItem("sk_cur");localStorage.removeItem("sk_curgame");
  podium(ranked,game);
- const el=$("#dbs");if(el)el.textContent="Enregistrement en base…";
- const ok=await saveVerified(game);
- if(el){el.textContent=ok?"✅ Résultats enregistrés en base.":"⚠️ Enregistrement en base non confirmé : une copie est gardée sur cet appareil et sera renvoyée à la prochaine ouverture de l'appli.";el.style.color=ok?"":"#ff9a85"}
- sendScores(game,$("#mst"));
+ await persistFinal(game);
+}
+/* Dès la fin de la partie : enregistre le résultat, relit la base pour vérifier, puis enregistre aussi le classement
+   all time et le back to back de ce moment. Les mails ne partent qu'une fois tout enregistré. */
+async function persistFinal(g){
+ const el=$("#dbs"),rt=$("#rtry");
+ const say=(m,bad)=>{if(el){el.textContent=m;el.style.color=bad?"#ff9a85":""}};
+ say("Enregistrement en base…");if(rt)rt.style.display="none";
+ let ok=await saveVerified(g);
+ if(ok){
+  try{const all=await allTime(),si=await streakInfo(g);g.ranking=all.map(r=>({name:r.name,score:r.score,date:r.date}));g.streak=si;ok=await saveVerified(g)}
+  catch(e){console.error(e);ok=false}
+ }
+ backup(g);
+ if(ok){say("✅ Résultats, classement et back to back enregistrés en base.");sendScores(g,$("#mst"))}
+ else{say("⚠️ Enregistrement en base impossible pour l'instant. Une copie est gardée sur cet appareil. Les mails partiront dès que l'enregistrement aura réussi.",true);if(rt)rt.style.display=""}
+ return ok;
 }
 function finalOf(g){
  if(!g.rounds||g.rounds.length<10)return null;
@@ -272,6 +293,24 @@ function parseMail(t){
  const d=String(t).match(/(\d{2})\/(\d{2})\/(\d{4})/);
  return{out,date:d?d[3]+"-"+d[2]+"-"+d[1]+"T12:00:00":new Date().toISOString()};
 }
+/* Gestion des parties : repère les parties de test et permet de les supprimer de la base */
+let gm={list:[],sel:new Set()};
+function isTestGame(g){
+ if(g.id===localStorage.getItem("sk_cur"))return false;
+ if(!g.finished||!g.final)return true;
+ if(g.final.some(f=>/test|toust/i.test(f.name)))return true;
+ return g.final.length<3;
+}
+function gameLine(g){
+ const d=g.date?new Date(g.date).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"}):"date inconnue";
+ if(!g.finished||!g.final){const n=(g.rounds||[]).filter(r=>Object.keys(r).length).length;return`<b>Partie non terminée</b> · ${d}<small>${n} tour(s) saisi(s) · ${(g.players||[]).map(p=>esc(p.name)).join(", ")}</small>`}
+ return`<b>${esc(g.final[0].name)} ${g.final[0].score} pts</b> · ${g.final.length} joueur(s) · ${d}<small>${g.final.slice(0,6).map(f=>esc(f.name)+" "+f.score).join(" · ")}${g.final.length>6?" …":""}</small>`;
+}
+function drawGames(){
+ $("#dlg").innerHTML=`<h2>Gérer les parties</h2><p style="margin:0 0 6px;font-size:.92rem">Les parties cochées seront supprimées définitivement de la base. Celles qui ressemblent à des tests (joueur « Test », moins de 3 joueurs, partie non terminée) sont déjà cochées : vérifiez avant de supprimer.</p>
+ ${gm.list.length?gm.list.map(g=>`<div class="gr ${gm.sel.has(g.id)?"on":""}" data-a="gtog" data-v="${g.id}"><span class="box">${gm.sel.has(g.id)?"✓":""}</span><span>${gameLine(g)}</span></div>`).join(""):"<p>Aucune partie en base.</p>"}
+ <div class="row" style="justify-content:space-between;margin-top:12px"><button class="red" data-a="gdel" ${gm.sel.size?"":"disabled"}>Supprimer (${gm.sel.size})</button><button data-a="close">Fermer</button></div>`;
+}
 function restoreDlg(){
  $("#dlg").innerHTML=`<h2>Restaurer une partie</h2><p style="margin:0 0 8px">Aucune partie enregistrée. Ouvrez le mail de résultats, copiez la liste de la partie (« 1. Nom : 319 pts », …) et collez-la ici.</p><textarea id="rtxt" placeholder="1. Test : 319 pts&#10;2. Zac : 261 pts&#10;3. Flo : 119 pts"></textarea>
  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ghost" style="color:var(--ink);border-color:var(--ink)" data-a="close">Annuler</button><button data-a="restore">Restaurer</button></div>`;
@@ -280,7 +319,7 @@ function restoreDlg(){
 
 /* Noms des images déposées dans le dépôt GitHub, à côté de index.html */
 const IMG_BG="IMG_0247.jpeg",IMG_CAP="IMG_0248.jpeg";
-function emailHtml(g,all){
+function emailHtml(g,all,si){
  const base=new URL(".",location.href).href,r=g.final,d=new Date(g.date).toLocaleDateString("fr-FR");
  const F="font-family:Georgia,'Times New Roman',serif;";
  const col=(i,h,bg,lbl)=>r[i]?`<td width="33%" align="center" valign="bottom" style="padding:0 4px"><div style="${F}color:#ecdcb8;font-size:16px;font-weight:bold;padding-bottom:2px">${i===0?"👑 ":""}${esc(r[i].name)}</div><div style="${F}color:#d9953a;font-size:14px;padding-bottom:6px">${r[i].score} pts</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" valign="top" height="${h}" bgcolor="${bg}" style="background:${bg};height:${h}px;border-radius:8px 8px 0 0;${F}font-size:30px;font-weight:bold;color:#15100b">${lbl}</td></tr></table></td>`:`<td width="33%"></td>`;
@@ -294,13 +333,15 @@ function emailHtml(g,all){
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${col(1,70,"#c8c0b0",2)}${col(0,110,"#d9953a",1)}${col(2,48,"#a8693a",3)}</tr></table></td></tr>
 <tr><td style="${panel};border-radius:0 0 10px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows(r)}</table></td></tr>
 <tr><td align="center" style="padding:24px 0 8px;${F}font-size:22px;color:#d9953a">ALL TIMES RANKING</td></tr>
+${si&&si.length?`<tr><td align="center" style="padding:0 0 10px;${F}font-size:15px;color:#ecdcb8">🔥 Back to back : <b style="color:#d9953a">${esc(streakText(si))}</b></td></tr>`:""}
 <tr><td style="${panel}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows(all)}</table></td></tr>
 </table></td></tr></table>`;
 }
 async function mailBody(g){
  const all=await allTime(),ranked=g.final,d=new Date(g.date).toLocaleDateString("fr-FR");
- const html=emailHtml(g,all);
- const txt="Skull King Natixis - résultats du "+d+"\n"+ranked.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts").join("\n")+"\n\nALL TIMES RANKING\n"+all.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts ("+new Date(r.date).toLocaleDateString("fr-FR")+")").join("\n");
+ const si=await streakInfo(g);
+ const html=emailHtml(g,all,si);
+ const txt="Skull King Natixis - résultats du "+d+"\n"+ranked.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts").join("\n")+"\n\nALL TIMES RANKING\n"+(si.length?"🔥 Back to back : "+streakText(si)+"\n":"")+all.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts ("+new Date(r.date).toLocaleDateString("fr-FR")+")").join("\n");
  return{html,txt,ranked};
 }
 let sending=false;
@@ -344,6 +385,22 @@ async function sendMails(ranked,html,txt){
  return emails.length;
 }
 
+/* Victoires d'affilée (back to back) du vainqueur de la dernière partie.
+   Une partie jouée et non gagnée remet le compteur du joueur à zéro ; une absence ne le remet pas à zéro. */
+async function streakInfo(upTo){
+ const key=n=>String(n).trim().toLowerCase(),t=upTo?new Date(upTo.date).getTime():Infinity;
+ const gs=(await store.list("games")).filter(x=>x.finished&&x.final&&x.final.length&&((x.ranked!==false&&new Date(x.date).getTime()<=t)||(upTo&&x.id===upTo.id)))
+  .sort((a,b)=>new Date(a.date)-new Date(b.date));
+ if(!gs.length)return[];
+ const st={},names={};
+ for(const g of gs){
+  const top=Math.max(...g.final.map(f=>f.score));
+  for(const f of g.final){const k=key(f.name);names[k]=f.name;st[k]=f.score===top?(st[k]||0)+1:0}
+ }
+ const last=gs[gs.length-1],top=Math.max(...last.final.map(f=>f.score));
+ return last.final.filter(f=>f.score===top).map(f=>({name:f.name,n:st[key(f.name)]}));
+}
+function streakText(si){return si.map(x=>x.name+" : "+x.n+" victoire"+(x.n>1?"s":"")+" d'affilée").join(" · ")}
 async function allTime(){
  const g=(await store.list("games")).filter(x=>x.finished&&x.final&&x.ranked!==false);
  return g.flatMap(x=>x.final.map(f=>({name:f.name,score:f.score,date:x.date}))).sort((a,b)=>b.score-a.score).slice(0,10);
@@ -357,6 +414,7 @@ function podium(r,g,resend){
  d.innerHTML=`<img class="sk lg" src="${SKULL}" alt="Le capitaine Skull King"><h1>Podium</h1><div class="pd">${slot(1,"c2",2)}${slot(0,"c1",1)}${slot(2,"c3",3)}</div>
  <div class="rk">${r.map((x,i)=>`<div><span>${i+1}. ${esc(x.name)}</span><b>${x.score}</b></div>`).join("")}</div>
  <p class="sub" id="dbs" style="margin:0;text-align:center;max-width:420px"></p>
+ <button id="rtry" data-a="retry" style="display:none">Réessayer l'enregistrement</button>
  <p class="sub" id="mst" style="margin:0;text-align:center;max-width:420px;white-space:pre-line"></p>
  <div class="row" style="justify-content:center">${resend?'<button data-a="send">Renvoyer les résultats</button><button class="ghost" data-a="restoreopen">Restaurer une partie</button><button class="ghost" data-a="home">Fermer</button>':'<button data-a="home">Fermer</button>'}</div>`;
  document.getElementById("pod")?.remove();document.body.appendChild(d);
@@ -368,11 +426,17 @@ const act={
  tog(id){sel.has(id)?sel.delete(id):sel.add(id);home()},
  async del(id){if(!confirm("Supprimer ce profil ?"))return;profiles=profiles.filter(p=>p.id!==id);sel.delete(id);await store.del("profiles",id);localStorage.setItem("sk_pcache",JSON.stringify(profiles));home()},
  async start(){game={id:uid(),players:profiles.filter(p=>sel.has(p.id)).map(p=>({id:p.id,name:p.name,email:p.email})),rounds:Array.from({length:10},()=>({})),finished:false,date:new Date().toISOString()};
-  localStorage.setItem("sk_cur",game.id);await store.save("games",game);board()},
- async resume(){game=(await store.list("games")).find(g=>g.id===localStorage.getItem("sk_cur"));if(!game){localStorage.removeItem("sk_cur");return home()}board()},
+  localStorage.setItem("sk_cur",game.id);try{localStorage.setItem("sk_curgame",JSON.stringify(game))}catch(_){}
+  try{await store.save("games",game)}catch(e){console.error(e);alert("⚠️ Enregistrement en base impossible : "+(e.message||e)+"\nLa partie est gardée sur cet appareil.")}
+  board()},
+ async resume(){const id=localStorage.getItem("sk_cur");let g=null;
+  try{const l=JSON.parse(localStorage.getItem("sk_curgame")||"null");if(l&&l.id===id)g=l}catch(_){}
+  if(!g){try{g=(await store.list("games")).find(x=>x.id===id)}catch(e){console.error(e)}}
+  game=g;if(!game){localStorage.removeItem("sk_cur");return home()}board()},
  edit(i){editRound(+i)},
  save:saveRound,
  close(){$("#dlg").close()},
+ qk(v){const[id,n]=v.split("|");cur=id;vals[id]=n;fresh=true;drawRows()},
  fld(id){cur=id;fresh=vals[id]!=="";drawRows()},
  key(v){let t=vals[cur];
   if(v==="next"){const P=game.players,k=P.findIndex(p=>p.id===cur);cur=P[(k+1)%P.length].id;fresh=vals[cur]!=="";return drawRows()}
@@ -384,6 +448,28 @@ const act={
  home(){document.getElementById("pod")?.remove();home()},
 
  async last(){const g=await lastGame();if(!g)return restoreDlg();podium(g.final,g,true)},
+ async games(){
+  let l=[];try{l=await store.list("games")}catch(e){return alert("Lecture de la base impossible : "+(e.message||e))}
+  l.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+  gm={list:l,sel:new Set(l.filter(isTestGame).map(g=>g.id))};
+  drawGames();if(!$("#dlg").open)openDlg()},
+ gtog(id){gm.sel.has(id)?gm.sel.delete(id):gm.sel.add(id);const t=$("#dlg").scrollTop;drawGames();$("#dlg").scrollTop=t},
+ async gdel(){
+  const ids=[...gm.sel];if(!ids.length)return;
+  if(!confirm("Supprimer définitivement "+ids.length+" partie(s) de la base ?\n\nCette action est irréversible.")) return;
+  const bad=[];
+  for(const id of ids){try{await store.del("games",id)}catch(e){console.error(e);bad.push(id)}}
+  const gone=new Set(ids.filter(i=>!bad.includes(i)));
+  /* retire aussi les copies locales, sinon elles seraient renvoyées en base à l'ouverture suivante */
+  try{
+   const b=JSON.parse(localStorage.getItem("sk_backup")||"[]").filter(x=>!gone.has(x.id));localStorage.setItem("sk_backup",JSON.stringify(b));
+   const l=JSON.parse(localStorage.getItem("sk_last")||"null");if(l&&gone.has(l.id))localStorage.removeItem("sk_last");
+   const c=JSON.parse(localStorage.getItem("sk_curgame")||"null");if(c&&gone.has(c.id)){localStorage.removeItem("sk_curgame");localStorage.removeItem("sk_cur")}
+  }catch(e){console.error(e)}
+  $("#dlg").close();
+  alert(gone.size+" partie(s) supprimée(s)."+(bad.length?"\n"+bad.length+" échec(s) : réessayez.":""));
+  act.rank()},
+ async retry(){if(lastG)await persistFinal(lastG)},
  restoreopen(){restoreDlg()},
  async restore(){
   const{out,date}=parseMail($("#rtxt").value);
@@ -401,14 +487,9 @@ const act={
   }catch(e){alert("Échec de la restauration : "+(e.message||e))}
  },
  send(){if(lastG)sendScores(lastG,$("#mst"))},
- async rank(){const a=await allTime();
-  $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:space-between"><button class="red" data-a="reset" ${a.length?"":"disabled"}>Réinitialiser</button><button data-a="close">Fermer</button></div>`;
-  openDlg()},
- async reset(){
-  if(!confirm("Réinitialiser l'ALL TIMES RANKING ?\n\nLe classement repart de zéro. La dernière partie et les profils sont conservés. Cette action est irréversible."))return;
-  try{for(const x of(await store.list("games")).filter(x=>x.finished&&x.ranked!==false))await store.save("games",{...x,ranked:false});$("#dlg").close();alert("ALL TIMES RANKING réinitialisé.")}
-  catch(e){alert("Échec de la réinitialisation : "+(e.message||e))}
- }
+ async rank(){const a=await allTime(),si=await streakInfo();
+  $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${si.length?`<p style="margin:0 0 8px;font-weight:700">🔥 Back to back : ${esc(streakText(si))}</p>`:""}${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:space-between"><button class="ghost" style="color:var(--ink);border-color:var(--ink)" data-a="games">Gérer les parties</button><button data-a="close">Fermer</button></div>`;
+  openDlg()}
 };
 document.addEventListener("click",e=>{
  const a=e.target.closest("[data-a]");if(!a)return;
