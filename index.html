@@ -244,11 +244,23 @@ async function mailBody(g){
  return{html,txt,ranked};
 }
 let sending=false;
+function hint(t){
+ t=String(t);
+ if(/insufficient|authentication|gmail|invalid_grant|reconnect/i.test(t))return"Reconnectez le service Gmail dans EmailJS (Email Services), en cochant l'autorisation d'envoi.";
+ if(/recipient|to_email|address is empty|corrupted/i.test(t))return"Dans le template EmailJS, le champ « To email » doit contenir {{to_email}}.";
+ if(/public key|user_id|account not found/i.test(t))return"La Public Key EmailJS est invalide.";
+ if(/template/i.test(t)&&/not found|invalid/i.test(t))return"Template ID introuvable dans EmailJS.";
+ if(/service/i.test(t)&&/not found|invalid/i.test(t))return"Service ID introuvable dans EmailJS.";
+ if(/429|too many|limit|quota/i.test(t))return"Quota (200 mails/mois) ou cadence dépassés : réessayez dans une minute.";
+ if(/origin|domain|403/i.test(t))return"Domaine refusé : vérifiez EmailJS > Account > Security.";
+ if(/failed to fetch|network|load failed/i.test(t))return"Connexion impossible : vérifiez le réseau et réessayez.";
+ return"";
+}
 async function sendScores(g,el){
- const set=m=>{if(el)el.textContent=m};
+ const set=(m,bad)=>{if(el){el.textContent=m;el.style.color=bad?"#ff9a85":"";el.style.userSelect="text";el.style.webkitUserSelect="text"}};
  if(sending)return;sending=true;
  try{set("Envoi en cours…");const{html,txt,ranked}=await mailBody(g);const n=await sendMails(ranked,html,txt);set(n?"✅ "+n+" mail(s) envoyé(s) aux joueurs de la partie.":"Messagerie ouverte avec les résultats.")}
- catch(e){console.error(e);set("❌ "+(e.message||e))}
+ catch(e){console.error(e);const m=e.message||String(e),h=hint(m);set("❌ "+m+(h?"\n→ "+h:"")+"\nVous pourrez réessayer depuis « Dernière partie ».",true)}
  sending=false;
 }
 
@@ -261,9 +273,11 @@ async function sendMails(ranked,html,txt){
  }
  const errs=[];
  for(const r of list){
-  const res=await fetch("https://api.emailjs.com/api/v1.0/email/send",{method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({service_id:EJS.service,template_id:EJS.template,user_id:EJS.key,template_params:{to_email:r.email,to_name:r.name,subject,message_html:html}})});
-  if(!res.ok)errs.push(r.name+" ("+await res.text()+")");
+  try{
+   const res=await fetch("https://api.emailjs.com/api/v1.0/email/send",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({service_id:EJS.service,template_id:EJS.template,user_id:EJS.key,template_params:{to_email:r.email,to_name:r.name,subject,message_html:html}})});
+   if(!res.ok)errs.push(r.name+" ("+res.status+" : "+(await res.text()).slice(0,200)+")");
+  }catch(e){errs.push(r.name+" (réseau : "+(e.message||e)+")")}
   await new Promise(k=>setTimeout(k,1100));
  }
  if(errs.length)throw new Error("Échec pour : "+errs.join(" ; "));
@@ -276,14 +290,14 @@ async function allTime(){
 }
 
 let lastG=null;
-function podium(r,g){
+function podium(r,g,resend){
  lastG=g;
  const slot=(i,cls,lbl)=>r[i]?`<div class="col ${cls}"><div class="who">${i===0?'<span class="crown">👑</span>':""}<div class="nm">${esc(r[i].name)}</div><div class="pt">${r[i].score} pts</div></div><div class="blk">${lbl}</div></div>`:"";
  const d=document.createElement("div");d.id="pod";
  d.innerHTML=`<img class="sk lg" src="${SKULL}" alt="Le capitaine Skull King"><h1>Podium</h1><div class="pd">${slot(1,"c2",2)}${slot(0,"c1",1)}${slot(2,"c3",3)}</div>
  <div class="rk">${r.map((x,i)=>`<div><span>${i+1}. ${esc(x.name)}</span><b>${x.score}</b></div>`).join("")}</div>
- <p class="sub" id="mst" style="margin:0;text-align:center;max-width:420px"></p>
- <div class="row" style="justify-content:center"><button data-a="home">Fermer</button></div>`;
+ <p class="sub" id="mst" style="margin:0;text-align:center;max-width:420px;white-space:pre-line"></p>
+ <div class="row" style="justify-content:center">${resend?'<button data-a="send">Renvoyer les résultats</button><button class="ghost" data-a="home">Fermer</button>':'<button data-a="home">Fermer</button>'}</div>`;
  document.getElementById("pod")?.remove();document.body.appendChild(d);
 }
 
@@ -308,7 +322,8 @@ const act={
  neg(id){const el=$("#dlg").querySelector(`input[data-p="${id}"]`);const v=parseInt(el.value,10);if(!isNaN(v))el.value=-v},
  home(){document.getElementById("pod")?.remove();home()},
 
- async last(){const g=await lastGame();if(!g)return alert("Aucune partie terminée pour l'instant.");podium(g.final,g)},
+ async last(){const g=await lastGame();if(!g)return alert("Aucune partie terminée pour l'instant.");podium(g.final,g,true)},
+ send(){if(lastG)sendScores(lastG,$("#mst"))},
  async rank(){const a=await allTime();
   $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:space-between"><button class="red" data-a="reset" ${a.length?"":"disabled"}>Réinitialiser</button><button data-a="close">Fermer</button></div>`;
   openDlg()},
