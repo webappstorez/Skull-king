@@ -34,6 +34,7 @@ h1{font-size:2.8rem;margin:.2em 0 0;color:var(--gold);line-height:1}
 .x{background:none;color:var(--mut);padding:.2em .5em}
 .hd{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;margin-bottom:6px}
 .hd+.sub{text-align:center}
+.ver{margin:40px 0 0;text-align:center;font-size:.75rem;color:var(--mut);opacity:.7}
 .hd h1{margin:0}
 .sk{width:120px;height:152px;object-fit:cover;border-radius:14px;border:2px solid var(--gold);box-shadow:0 0 22px #d9953a55}
 .sk.sm{width:34px;height:42px;border-radius:8px;border-width:1px;box-shadow:none}
@@ -131,7 +132,7 @@ const store={
  async del(c,id){if(live)return deleteDoc(doc(db,c,id));localStorage.setItem("sk_"+c,JSON.stringify((await this.list(c)).filter(x=>x.id!==id)))}
 };
 
-const VERSION="3 déc. 2026 · 20h35";
+const VERSION="3 déc. 2026 · 20h45";
 const ANE="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E %3Cpath d=%22M17 31 C11 19 8 8 13 3 C19 4 24 16 25 27 Z%22 fill=%22%237d8088%22 stroke=%22%232a2a2e%22 stroke-width=%222.2%22 stroke-linejoin=%22round%22/%3E %3Cpath d=%22M47 31 C53 19 56 8 51 3 C45 4 40 16 39 27 Z%22 fill=%22%237d8088%22 stroke=%22%232a2a2e%22 stroke-width=%222.2%22 stroke-linejoin=%22round%22/%3E %3Cpath d=%22M16 27 C13 20 12 12 14 7 C17 10 20 18 21 25 Z%22 fill=%22%23e8b4b8%22/%3E %3Cpath d=%22M48 27 C51 20 52 12 50 7 C47 10 44 18 43 25 Z%22 fill=%22%23e8b4b8%22/%3E %3Cpath d=%22M27 21 L32 15 L37 21 L33 23 Z%22 fill=%22%232f3036%22/%3E %3Cellipse cx=%2232%22 cy=%2236%22 rx=%2216%22 ry=%2215%22 fill=%22%239a9da6%22 stroke=%22%232a2a2e%22 stroke-width=%222.2%22/%3E %3Cellipse cx=%2232%22 cy=%2250%22 rx=%2213%22 ry=%2210%22 fill=%22%23e6ddd0%22 stroke=%22%232a2a2e%22 stroke-width=%222.2%22/%3E %3Ccircle cx=%2225%22 cy=%2233%22 r=%223%22 fill=%22%231d1d20%22/%3E%3Ccircle cx=%2239%22 cy=%2233%22 r=%223%22 fill=%22%231d1d20%22/%3E %3Ccircle cx=%2226%22 cy=%2232%22 r=%221%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2240%22 cy=%2232%22 r=%221%22 fill=%22%23fff%22/%3E %3Cellipse cx=%2227%22 cy=%2250%22 rx=%222.2%22 ry=%223%22 fill=%22%234a3f38%22/%3E%3Cellipse cx=%2237%22 cy=%2250%22 rx=%222.2%22 ry=%223%22 fill=%22%234a3f38%22/%3E %3Cpath d=%22M27 56 Q32 59 37 56%22 fill=%22none%22 stroke=%22%234a3f38%22 stroke-width=%221.8%22 stroke-linecap=%22round%22/%3E%3C/svg%3E";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -168,7 +169,7 @@ function home(){
  game=null;
  const cur=localStorage.getItem("sk_cur");
  $("#app").innerHTML=`<div class="wrap">
- <div class="hd"><img class="sk" src="${SKULL}" alt="Le capitaine Skull King"><h1>Skull King <span class="nx">Natixis</span></h1></div><p class="sub">Les scores de l'équipage, tour après tour. <small style="opacity:.6">(version ${VERSION})</small>${live?"":" <b>(Mode test : Firebase non configuré, données locales.)</b>"}</p>
+ <div class="hd"><img class="sk" src="${SKULL}" alt="Le capitaine Skull King"><h1>Skull King <span class="nx">Natixis</span></h1></div><p class="sub">Les scores de l'équipage, tour après tour.${live?"":" <b>(Mode test : Firebase non configuré, données locales.)</b>"}</p>
  ${errMsg?`<div class="sec" style="border:1px solid var(--blood)">⚠️ Erreur : ${esc(errMsg)}<br><small>Vérifiez la config Firebase, que Firestore est créé et que les règles autorisent lecture/écriture.</small></div>`:""}
  ${cur?`<div class="sec"><button data-a="resume">Reprendre la partie en cours</button></div>`:""}
  <div class="sec"><h2>Nouveau profil</h2><div class="row">
@@ -176,7 +177,8 @@ function home(){
  <div class="sec"><h2>Joueurs de la partie (${sel.size})</h2>
   ${profiles.length?profiles.map(p=>`<div class="pf ${sel.has(p.id)?"on":""}" data-a="tog" data-v="${p.id}"><span class="box">${sel.has(p.id)?"✓":""}</span><span class="n">${esc(p.name)}<small>${esc(p.email)}</small></span><button class="x" data-a="del" data-v="${p.id}" aria-label="Supprimer">✕</button></div>`).join(""):"<p class='sub'>Ajoutez au moins 2 profils pour commencer.</p>"}
  </div>
- <div class="row"><button data-a="start" ${sel.size<2?"disabled":""}>Démarrer la partie</button><button class="ghost" data-a="last">Dernière partie</button><button class="ghost" data-a="rank">All Times Top 10 Ranking</button></div></div>`;
+ <div class="row"><button data-a="start" ${sel.size<2?"disabled":""}>Démarrer la partie</button><button class="ghost" data-a="last">Dernière partie</button><button class="ghost" data-a="rank">All Times Top 10 Ranking</button></div>
+ <p class="ver">Version ${VERSION}</p></div>`;
 }
 
 function board(){
