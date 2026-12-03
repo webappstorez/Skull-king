@@ -238,7 +238,7 @@ async function persistFinal(g){
  say("Enregistrement en base…");if(rt)rt.style.display="none";
  let ok=await saveVerified(g);
  if(ok){
-  try{const all=await allTime(),si=await streakInfo(g);g.ranking=all.map(r=>({name:r.name,score:r.score,date:r.date}));g.streak=si;ok=await saveVerified(g)}
+  try{const all=await allTime(),bb=await streakCalc(g);g.ranking=all.map(r=>({name:r.name,score:r.score,date:r.date}));g.streak=bb.cur;g.streakTop=bb.top;ok=await saveVerified(g)}
   catch(e){console.error(e);ok=false}
  }
  backup(g);
@@ -297,7 +297,7 @@ function restoreDlg(){
 
 /* Noms des images déposées dans le dépôt GitHub, à côté de index.html */
 const IMG_BG="IMG_0247.jpeg",IMG_CAP="IMG_0248.jpeg";
-function emailHtml(g,all,si){
+function emailHtml(g,all,bb){
  const base=new URL(".",location.href).href,r=g.final,d=new Date(g.date).toLocaleDateString("fr-FR");
  const F="font-family:Georgia,'Times New Roman',serif;";
  const col=(i,h,bg,lbl)=>r[i]?`<td width="33%" align="center" valign="bottom" style="padding:0 4px"><div style="${F}color:#ecdcb8;font-size:16px;font-weight:bold;padding-bottom:2px">${i===0?"👑 ":""}${esc(r[i].name)}</div><div style="${F}color:#d9953a;font-size:14px;padding-bottom:6px">${r[i].score} pts</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" valign="top" height="${h}" bgcolor="${bg}" style="background:${bg};height:${h}px;border-radius:8px 8px 0 0;${F}font-size:30px;font-weight:bold;color:#15100b">${lbl}</td></tr></table></td>`:`<td width="33%"></td>`;
@@ -311,15 +311,18 @@ function emailHtml(g,all,si){
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${col(1,70,"#c8c0b0",2)}${col(0,110,"#d9953a",1)}${col(2,48,"#a8693a",3)}</tr></table></td></tr>
 <tr><td style="${panel};border-radius:0 0 10px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows(r)}</table></td></tr>
 <tr><td align="center" style="padding:24px 0 8px;${F}font-size:22px;color:#d9953a">ALL TIMES RANKING</td></tr>
-${si&&si.length?`<tr><td align="center" style="padding:0 0 10px;${F}font-size:15px;color:#ecdcb8">🔥 Back to back : <b style="color:#d9953a">${esc(streakText(si))}</b></td></tr>`:""}
 <tr><td style="${panel}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows(all)}</table></td></tr>
+${bb&&(bb.cur.length||bb.top.length)?`<tr><td align="center" style="padding:24px 0 8px;${F}font-size:22px;color:#d9953a">🔥 BACK TO BACK</td></tr>
+<tr><td style="${panel}">${bb.cur.length?`<div style="${F}text-align:center;color:#ecdcb8;font-size:15px;padding:4px 0 10px">Tenant du titre : <b style="color:#d9953a">${esc(bb.cur.map(x=>x.name).join(" · "))}</b> (${esc(bb.cur.map(x=>vic(x.n)).filter((v,k,a)=>a.indexOf(v)===k).join(" / "))})</div>`:""}
+${bb.top.length?`<div style="${F}text-align:center;color:#a69377;font-size:13px;padding:0 0 4px">Top 3 des records</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${bb.top.map((x,k)=>`<tr><td style="padding:6px 10px;border-bottom:1px solid #3a2c1d;${F}color:#ecdcb8;font-size:15px">${k+1}. ${esc(x.name)}</td><td align="right" style="padding:6px 10px;border-bottom:1px solid #3a2c1d;${F}color:#d9953a;font-size:15px;font-weight:bold">${esc(vic(x.n))}</td></tr>`).join("")}</table>`:""}</td></tr>`:""}
 </table></td></tr></table>`;
 }
 async function mailBody(g){
  const all=await allTime(),ranked=g.final,d=new Date(g.date).toLocaleDateString("fr-FR");
- const si=await streakInfo(g);
- const html=emailHtml(g,all,si);
- const txt="Skull King Natixis - résultats du "+d+"\n"+ranked.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts").join("\n")+"\n\nALL TIMES RANKING\n"+(si.length?"🔥 Back to back : "+streakText(si)+"\n":"")+all.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts ("+new Date(r.date).toLocaleDateString("fr-FR")+")").join("\n");
+ const bb=await streakCalc(g);
+ const html=emailHtml(g,all,bb);
+ const txt="Skull King Natixis - résultats du "+d+"\n"+ranked.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts").join("\n")+"\n\nALL TIMES RANKING (top 10)\n"+all.map((r,k)=>(k+1)+". "+r.name+" : "+r.score+" pts ("+new Date(r.date).toLocaleDateString("fr-FR")+")").join("\n")
+  +(bb.cur.length||bb.top.length?"\n\nBACK TO BACK\n"+(bb.cur.length?"Tenant du titre : "+streakText(bb.cur)+"\n":"")+(bb.top.length?"Top 3 des records :\n"+bb.top.map((x,k)=>(k+1)+". "+x.name+" : "+vic(x.n)).join("\n"):""):"");
  return{html,txt,ranked};
 }
 let sending=false;
@@ -365,21 +368,26 @@ async function sendMails(ranked,html,txt){
 
 /* Victoires d'affilée (back to back) du vainqueur de la dernière partie. La toute première partie n'est pas comptée.
    Une partie jouée et non gagnée remet le compteur du joueur à zéro ; une absence ne le remet pas à zéro. */
-async function streakInfo(upTo){
+async function streakCalc(upTo){
  const key=n=>String(n).trim().toLowerCase(),t=upTo?new Date(upTo.date).getTime():Infinity;
  const gs=(await store.list("games")).filter(x=>x.finished&&x.final&&x.final.length&&((x.ranked!==false&&new Date(x.date).getTime()<=t)||(upTo&&x.id===upTo.id)))
   .sort((a,b)=>new Date(a.date)-new Date(b.date));
  /* La toute première partie ne compte pas : les séries démarrent à la deuxième partie */
  gs.shift();
- if(!gs.length)return[];
- const st={},names={};
+ if(!gs.length)return{cur:[],top:[]};
+ const st={},best={},names={};
  for(const g of gs){
   const top=Math.max(...g.final.map(f=>f.score));
-  for(const f of g.final){const k=key(f.name);names[k]=f.name;st[k]=f.score===top?(st[k]||0)+1:0}
+  for(const f of g.final){const k=key(f.name);names[k]=f.name;st[k]=f.score===top?(st[k]||0)+1:0;best[k]=Math.max(best[k]||0,st[k])}
  }
- const last=gs[gs.length-1],top=Math.max(...last.final.map(f=>f.score));
- return last.final.filter(f=>f.score===top).map(f=>({name:f.name,n:st[key(f.name)]}));
+ const last=gs[gs.length-1],mx=Math.max(...last.final.map(f=>f.score));
+ return{
+  cur:last.final.filter(f=>f.score===mx).map(f=>({name:f.name,n:st[key(f.name)]})),
+  top:Object.keys(best).filter(k=>best[k]>=1).sort((a,b)=>best[b]-best[a]||names[a].localeCompare(names[b])).slice(0,3).map(k=>({name:names[k],n:best[k]}))
+ };
 }
+async function streakInfo(upTo){return(await streakCalc(upTo)).cur}
+function vic(n){return n+" victoire"+(n>1?"s":"")+" d'affilée"}
 function streakText(si){return si.map(x=>x.name+" : "+x.n+" victoire"+(x.n>1?"s":"")+" d'affilée").join(" · ")}
 async function allTime(){
  const g=(await store.list("games")).filter(x=>x.finished&&x.final&&x.ranked!==false);
@@ -446,8 +454,8 @@ const act={
   }catch(e){alert("Échec de la restauration : "+(e.message||e))}
  },
  send(){if(lastG)sendScores(lastG,$("#mst"))},
- async rank(){const a=await allTime(),si=await streakInfo();
-  $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${si.length?`<p style="margin:0 0 8px;font-weight:700">🔥 Back to back : ${esc(streakText(si))}</p>`:""}${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:flex-end"><button data-a="close">Fermer</button></div>`;
+ async rank(){const a=await allTime(),bb=await streakCalc();
+  $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${bb.cur.length||bb.top.length?`<p style="margin:0 0 8px;font-weight:700">🔥 Back to back${bb.cur.length?" · tenant du titre : "+esc(streakText(bb.cur)):""}${bb.top.length?"<br><small style=\"font-weight:400\">Top 3 des records : "+bb.top.map((x,k)=>(k+1)+". "+esc(x.name)+" ("+x.n+")").join(" · ")+"</small>":""}</p>`:""}${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:flex-end"><button data-a="close">Fermer</button></div>`;
   openDlg()}
 };
 document.addEventListener("click",e=>{
