@@ -311,6 +311,7 @@ function hint(t){
  if(/public key|user_id|account not found/i.test(t))return"La Public Key EmailJS est invalide.";
  if(/template/i.test(t)&&/not found|invalid/i.test(t))return"Template ID introuvable dans EmailJS.";
  if(/service/i.test(t)&&/not found|invalid/i.test(t))return"Service ID introuvable dans EmailJS.";
+ if(/outlook|microsoft|office365|smtp|throttl|sending limit|unstable/i.test(t))return"Le service Outlook refuse l'envoi : reconnectez-le dans EmailJS (Email Services), ou attendez 10 minutes (limite d'envois Outlook).";
  if(/429|too many|limit|quota/i.test(t))return"Quota (200 mails/mois) ou cadence dépassés : réessayez dans une minute.";
  if(/origin|domain|403/i.test(t))return"Domaine refusé : vérifiez EmailJS > Account > Security.";
  if(/failed to fetch|network|load failed/i.test(t))return"Connexion impossible : vérifiez le réseau et réessayez.";
@@ -327,21 +328,20 @@ async function sendScores(g,el){
 /* Envoi des mails via EmailJS (gratuit, 200 mails/mois). Sans clés : ouvre votre messagerie avec le message prêt. */
 const EJS={service:"service_geoz0ea",template:"template_6u3qw5a",key:"YcItg47K4SwYGJMX6"};
 async function sendMails(ranked,html,txt){
- const subject="Skull King Natixis : résultats de la partie",list=ranked.filter(r=>r.email);
- if(!EJS.key||!list.length){
-  location.href="mailto:"+list.map(r=>r.email).join(",")+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(txt);return 0;
+ const subject="Skull King Natixis : résultats de la partie";
+ const emails=[...new Set(ranked.map(r=>(r.email||"").trim().toLowerCase()).filter(Boolean))];
+ if(!EJS.key||!emails.length){
+  location.href="mailto:"+emails.join(",")+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(txt);return 0;
  }
- const errs=[];
- for(const r of list){
-  try{
-   const res=await fetch("https://api.emailjs.com/api/v1.0/email/send",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({service_id:EJS.service,template_id:EJS.template,user_id:EJS.key,template_params:{to_email:r.email,to_name:r.name,subject,message_html:html}})});
-   if(!res.ok)errs.push(r.name+" ("+res.status+" : "+(await res.text()).slice(0,200)+")");
-  }catch(e){errs.push(r.name+" (réseau : "+(e.message||e)+")")}
-  await new Promise(k=>setTimeout(k,1100));
- }
- if(errs.length)throw new Error("Échec pour : "+errs.join(" ; "));
- return list.length;
+ /* UN SEUL envoi pour tous les joueurs : évite la limite d'envois par minute d'Outlook/Gmail */
+ const all=emails.join(",");
+ let res;
+ try{
+  res=await fetch("https://api.emailjs.com/api/v1.0/email/send",{method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({service_id:EJS.service,template_id:EJS.template,user_id:EJS.key,template_params:{to_email:all,bcc:all,to_name:"l'équipage",subject,message_html:html}})});
+ }catch(e){throw new Error("réseau : "+(e.message||e))}
+ if(!res.ok)throw new Error(res.status+" : "+(await res.text()).slice(0,300));
+ return emails.length;
 }
 
 async function allTime(){
@@ -358,7 +358,7 @@ function podium(r,g,resend){
  <div class="rk">${r.map((x,i)=>`<div><span>${i+1}. ${esc(x.name)}</span><b>${x.score}</b></div>`).join("")}</div>
  <p class="sub" id="dbs" style="margin:0;text-align:center;max-width:420px"></p>
  <p class="sub" id="mst" style="margin:0;text-align:center;max-width:420px;white-space:pre-line"></p>
- <div class="row" style="justify-content:center">${resend?'<button data-a="send">Renvoyer les résultats</button><button class="ghost" data-a="home">Fermer</button>':'<button data-a="home">Fermer</button>'}</div>`;
+ <div class="row" style="justify-content:center">${resend?'<button data-a="send">Renvoyer les résultats</button><button class="ghost" data-a="restoreopen">Restaurer une partie</button><button class="ghost" data-a="home">Fermer</button>':'<button data-a="home">Fermer</button>'}</div>`;
  document.getElementById("pod")?.remove();document.body.appendChild(d);
 }
 
@@ -384,6 +384,7 @@ const act={
  home(){document.getElementById("pod")?.remove();home()},
 
  async last(){const g=await lastGame();if(!g)return restoreDlg();podium(g.final,g,true)},
+ restoreopen(){restoreDlg()},
  async restore(){
   const{out,date}=parseMail($("#rtxt").value);
   if(out.length<2)return alert("Je ne trouve pas au moins 2 lignes du type « 1. Nom : 319 pts ». Collez la liste des résultats de la partie.");
@@ -392,7 +393,12 @@ const act={
   const pl=out.map(x=>({p:pf(x.name),v:x.score}));
   const g={id:"restore_"+uid(),players:pl.map(x=>({id:x.p.id,name:x.p.name,email:x.p.email})),rounds:[],finished:true,ranked:rank,
    final:pl.map(x=>({name:x.p.name,email:x.p.email,score:x.v})).sort((a,b)=>b.score-a.score),date};
-  try{await store.save("games",g);backup(g);$("#dlg").close();podium(g.final,g,true)}catch(e){alert("Échec de la restauration : "+(e.message||e))}
+  try{
+   const ds=(await store.list("games")).map(x=>String(x.date||"")).filter(Boolean).sort();
+   const last=ds[ds.length-1];
+   if(last&&new Date(g.date)<=new Date(last))g.date=new Date(new Date(last).getTime()+1000).toISOString();
+   await store.save("games",g);backup(g);$("#dlg").close();podium(g.final,g,true)
+  }catch(e){alert("Échec de la restauration : "+(e.message||e))}
  },
  send(){if(lastG)sendScores(lastG,$("#mst"))},
  async rank(){const a=await allTime();
