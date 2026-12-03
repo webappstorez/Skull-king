@@ -302,8 +302,8 @@ function emailHtml(g,all,bb){
  const F="font-family:Georgia,'Times New Roman',serif;";
  const col=(i,h,bg,lbl)=>r[i]?`<td width="33%" align="center" valign="bottom" style="padding:0 4px"><div style="${F}color:#ecdcb8;font-size:16px;font-weight:bold;padding-bottom:2px">${i===0?"👑 ":""}${esc(r[i].name)}</div><div style="${F}color:#d9953a;font-size:14px;padding-bottom:6px">${r[i].score} pts</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" valign="top" height="${h}" bgcolor="${bg}" style="background:${bg};height:${h}px;border-radius:8px 8px 0 0;${F}font-size:30px;font-weight:bold;color:#15100b">${lbl}</td></tr></table></td>`:`<td width="33%"></td>`;
  const rows=a=>a.map((x,k)=>`<tr><td style="padding:6px 10px;border-bottom:1px solid #3a2c1d;${F}color:#ecdcb8;font-size:15px">${k+1}. ${esc(x.name)}${x.date?` <span style="color:#a69377;font-size:12px">(${new Date(x.date).toLocaleDateString("fr-FR")})</span>`:""}</td><td align="right" style="padding:6px 10px;border-bottom:1px solid #3a2c1d;${F}color:#d9953a;font-size:15px;font-weight:bold">${x.score} pts</td></tr>`).join("");
- const panel=`background:#15100b;background:rgba(21,16,11,.84);padding:10px 12px;border-radius:10px`;
- return`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#15100b" background="${base}${IMG_BG}" style="background:#15100b url(${base}${IMG_BG}) no-repeat center top;background-size:cover"><tr><td align="center" style="padding:28px 12px">
+ const panel=`background-color:#15100b;background-image:linear-gradient(rgba(21,16,11,.86),rgba(21,16,11,.86));padding:10px 12px;border-radius:10px`;
+ return`<meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"><style>:root{color-scheme:dark light;supported-color-schemes:dark light}</style><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#15100b" background="${base}${IMG_BG}" style="background:#15100b url(${base}${IMG_BG}) no-repeat center top;background-size:cover"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:100%">
 <tr><td align="center"><img src="${base}${IMG_CAP}" width="96" height="122" alt="Skull King" style="display:block;border:2px solid #d9953a;border-radius:12px"></td></tr>
 <tr><td align="center" style="padding:12px 0 2px;${F}font-size:32px;color:#d9953a">Skull King <span style="color:#b583ff">Natixis</span></td></tr>
@@ -368,9 +368,18 @@ async function sendMails(ranked,html,txt){
 
 /* Victoires d'affilée (back to back) du vainqueur de la dernière partie. La toute première partie n'est pas comptée.
    Une partie jouée et non gagnée remet le compteur du joueur à zéro ; une absence ne le remet pas à zéro. */
+/* Une même partie enregistrée deux fois (même résultat, même jour) ne compte qu'une fois */
+function uniqGames(gs){
+ const seen=new Set(),out=[];
+ for(const g of gs.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id)))){
+  const k=(g.date?new Date(g.date).toISOString().slice(0,10):"")+"|"+(g.final||[]).map(f=>String(f.name).trim().toLowerCase()+":"+f.score).sort().join(",");
+  if(seen.has(k))continue;seen.add(k);out.push(g);
+ }
+ return out;
+}
 async function streakCalc(upTo){
  const key=n=>String(n).trim().toLowerCase(),t=upTo?new Date(upTo.date).getTime():Infinity;
- const gs=(await store.list("games")).filter(x=>x.finished&&x.final&&x.final.length&&((x.ranked!==false&&new Date(x.date).getTime()<=t)||(upTo&&x.id===upTo.id)))
+ const gs=uniqGames((await store.list("games")).filter(x=>x.finished&&x.final&&x.final.length&&((x.ranked!==false&&new Date(x.date).getTime()<=t)||(upTo&&x.id===upTo.id))))
   .sort((a,b)=>new Date(a.date)-new Date(b.date));
  /* La toute première partie ne compte pas : les séries démarrent à la deuxième partie */
  gs.shift();
@@ -390,7 +399,7 @@ async function streakInfo(upTo){return(await streakCalc(upTo)).cur}
 function vic(n){return n+" victoire"+(n>1?"s":"")+" d'affilée"}
 function streakText(si){return si.map(x=>x.name+" : "+x.n+" victoire"+(x.n>1?"s":"")+" d'affilée").join(" · ")}
 async function allTime(){
- const g=(await store.list("games")).filter(x=>x.finished&&x.final&&x.ranked!==false);
+ const g=uniqGames((await store.list("games")).filter(x=>x.finished&&x.final&&x.ranked!==false));
  return g.flatMap(x=>x.final.map(f=>({name:f.name,score:f.score,date:x.date}))).sort((a,b)=>b.score-a.score).slice(0,10);
 }
 
@@ -449,6 +458,9 @@ const act={
   try{
    const ds=(await store.list("games")).map(x=>String(x.date||"")).filter(Boolean).sort();
    const last=ds[ds.length-1];
+   const sig=x=>(x.final||[]).map(f=>String(f.name).trim().toLowerCase()+":"+f.score).sort().join(",");
+   const dup=(await store.list("games")).find(x=>x.finished&&x.final&&sig(x)===sig(g)&&new Date(x.date).toISOString().slice(0,10)===new Date(g.date).toISOString().slice(0,10));
+   if(dup){$("#dlg").close();alert("Cette partie est déjà enregistrée : je ne la crée pas une deuxième fois.");return podium(dup.final,dup,true)}
    if(last&&new Date(g.date)<=new Date(last))g.date=new Date(new Date(last).getTime()+1000).toISOString();
    await store.save("games",g);backup(g);$("#dlg").close();podium(g.final,g,true)
   }catch(e){alert("Échec de la restauration : "+(e.message||e))}
