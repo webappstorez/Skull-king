@@ -78,10 +78,6 @@ dialog input{background:#fff8e6;border-color:#c9b68a;color:var(--ink);text-align
 .kp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 4px}
 .kp button{background:#e4cf9f;color:var(--ink);font-size:1.35rem;padding:.55em 0}
 .kp button.nx2{background:var(--gold);grid-column:span 3;font-size:1.05rem;padding:.6em 0}
-.gr{display:flex;align-items:flex-start;gap:10px;padding:9px 4px;border-bottom:1px solid #c9b68a;cursor:pointer;color:var(--ink)}
-.gr .box{flex:none;width:22px;height:22px;margin-top:2px;border:2px solid #7a6a4a;border-radius:5px;display:grid;place-items:center;font-size:.9rem}
-.gr.on .box{background:var(--blood);border-color:var(--blood);color:#fff}
-.gr small{display:block;color:#6b5a3c}
 #dlg textarea{-webkit-user-select:text;user-select:text;width:100%;min-height:150px;background:#fff8e6;border:1px solid #c9b68a;border-radius:6px;padding:.6em;color:var(--ink);font:inherit}
 #dlg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 dialog table tr:hover{background:none!important}
@@ -293,24 +289,6 @@ function parseMail(t){
  const d=String(t).match(/(\d{2})\/(\d{2})\/(\d{4})/);
  return{out,date:d?d[3]+"-"+d[2]+"-"+d[1]+"T12:00:00":new Date().toISOString()};
 }
-/* Gestion des parties : repère les parties de test et permet de les supprimer de la base */
-let gm={list:[],sel:new Set()};
-function isTestGame(g){
- if(g.id===localStorage.getItem("sk_cur"))return false;
- if(!g.finished||!g.final)return true;
- if(g.final.some(f=>/test|toust/i.test(f.name)))return true;
- return g.final.length<3;
-}
-function gameLine(g){
- const d=g.date?new Date(g.date).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"}):"date inconnue";
- if(!g.finished||!g.final){const n=(g.rounds||[]).filter(r=>Object.keys(r).length).length;return`<b>Partie non terminée</b> · ${d}<small>${n} tour(s) saisi(s) · ${(g.players||[]).map(p=>esc(p.name)).join(", ")}</small>`}
- return`<b>${esc(g.final[0].name)} ${g.final[0].score} pts</b> · ${g.final.length} joueur(s) · ${d}<small>${g.final.slice(0,6).map(f=>esc(f.name)+" "+f.score).join(" · ")}${g.final.length>6?" …":""}</small>`;
-}
-function drawGames(){
- $("#dlg").innerHTML=`<h2>Gérer les parties</h2><p style="margin:0 0 6px;font-size:.92rem">Les parties cochées seront supprimées définitivement de la base. Celles qui ressemblent à des tests (joueur « Test », moins de 3 joueurs, partie non terminée) sont déjà cochées : vérifiez avant de supprimer.</p>
- ${gm.list.length?gm.list.map(g=>`<div class="gr ${gm.sel.has(g.id)?"on":""}" data-a="gtog" data-v="${g.id}"><span class="box">${gm.sel.has(g.id)?"✓":""}</span><span>${gameLine(g)}</span></div>`).join(""):"<p>Aucune partie en base.</p>"}
- <div class="row" style="justify-content:space-between;margin-top:12px"><button class="red" data-a="gdel" ${gm.sel.size?"":"disabled"}>Supprimer (${gm.sel.size})</button><button data-a="close">Fermer</button></div>`;
-}
 function restoreDlg(){
  $("#dlg").innerHTML=`<h2>Restaurer une partie</h2><p style="margin:0 0 8px">Aucune partie enregistrée. Ouvrez le mail de résultats, copiez la liste de la partie (« 1. Nom : 319 pts », …) et collez-la ici.</p><textarea id="rtxt" placeholder="1. Test : 319 pts&#10;2. Zac : 261 pts&#10;3. Flo : 119 pts"></textarea>
  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ghost" style="color:var(--ink);border-color:var(--ink)" data-a="close">Annuler</button><button data-a="restore">Restaurer</button></div>`;
@@ -448,27 +426,6 @@ const act={
  home(){document.getElementById("pod")?.remove();home()},
 
  async last(){const g=await lastGame();if(!g)return restoreDlg();podium(g.final,g,true)},
- async games(){
-  let l=[];try{l=await store.list("games")}catch(e){return alert("Lecture de la base impossible : "+(e.message||e))}
-  l.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
-  gm={list:l,sel:new Set(l.filter(isTestGame).map(g=>g.id))};
-  drawGames();if(!$("#dlg").open)openDlg()},
- gtog(id){gm.sel.has(id)?gm.sel.delete(id):gm.sel.add(id);const t=$("#dlg").scrollTop;drawGames();$("#dlg").scrollTop=t},
- async gdel(){
-  const ids=[...gm.sel];if(!ids.length)return;
-  if(!confirm("Supprimer définitivement "+ids.length+" partie(s) de la base ?\n\nCette action est irréversible.")) return;
-  const bad=[];
-  for(const id of ids){try{await store.del("games",id)}catch(e){console.error(e);bad.push(id)}}
-  const gone=new Set(ids.filter(i=>!bad.includes(i)));
-  /* retire aussi les copies locales, sinon elles seraient renvoyées en base à l'ouverture suivante */
-  try{
-   const b=JSON.parse(localStorage.getItem("sk_backup")||"[]").filter(x=>!gone.has(x.id));localStorage.setItem("sk_backup",JSON.stringify(b));
-   const l=JSON.parse(localStorage.getItem("sk_last")||"null");if(l&&gone.has(l.id))localStorage.removeItem("sk_last");
-   const c=JSON.parse(localStorage.getItem("sk_curgame")||"null");if(c&&gone.has(c.id)){localStorage.removeItem("sk_curgame");localStorage.removeItem("sk_cur")}
-  }catch(e){console.error(e)}
-  $("#dlg").close();
-  alert(gone.size+" partie(s) supprimée(s)."+(bad.length?"\n"+bad.length+" échec(s) : réessayez.":""));
-  act.rank()},
  async retry(){if(lastG)await persistFinal(lastG)},
  restoreopen(){restoreDlg()},
  async restore(){
@@ -488,7 +445,7 @@ const act={
  },
  send(){if(lastG)sendScores(lastG,$("#mst"))},
  async rank(){const a=await allTime(),si=await streakInfo();
-  $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${si.length?`<p style="margin:0 0 8px;font-weight:700">🔥 Back to back : ${esc(streakText(si))}</p>`:""}${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:space-between"><button class="ghost" style="color:var(--ink);border-color:var(--ink)" data-a="games">Gérer les parties</button><button data-a="close">Fermer</button></div>`;
+  $("#dlg").innerHTML=`<h2>ALL TIMES RANKING</h2>${si.length?`<p style="margin:0 0 8px;font-weight:700">🔥 Back to back : ${esc(streakText(si))}</p>`:""}${a.length?`<ol>${a.map(r=>`<li>${esc(r.name)} : <b>${r.score}</b> pts <small>(${new Date(r.date).toLocaleDateString("fr-FR")})</small></li>`).join("")}</ol>`:"<p>Aucune partie terminée pour l'instant.</p>"}<div class="row" style="justify-content:flex-end"><button data-a="close">Fermer</button></div>`;
   openDlg()}
 };
 document.addEventListener("click",e=>{
