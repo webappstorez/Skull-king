@@ -363,12 +363,14 @@ async function sendMails(ranked,html,txt){
  return emails.length;
 }
 
-/* Victoires d'affilée (back to back) du vainqueur de la dernière partie.
+/* Victoires d'affilée (back to back) du vainqueur de la dernière partie. La toute première partie n'est pas comptée.
    Une partie jouée et non gagnée remet le compteur du joueur à zéro ; une absence ne le remet pas à zéro. */
 async function streakInfo(upTo){
  const key=n=>String(n).trim().toLowerCase(),t=upTo?new Date(upTo.date).getTime():Infinity;
  const gs=(await store.list("games")).filter(x=>x.finished&&x.final&&x.final.length&&((x.ranked!==false&&new Date(x.date).getTime()<=t)||(upTo&&x.id===upTo.id)))
   .sort((a,b)=>new Date(a.date)-new Date(b.date));
+ /* La toute première partie ne compte pas : les séries démarrent à la deuxième partie */
+ gs.shift();
  if(!gs.length)return[];
  const st={},names={};
  for(const g of gs){
